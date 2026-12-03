@@ -204,7 +204,7 @@ export function SettingsExportView({
           <button
             type="button"
             onClick={() => {
-              downloadWorkspaceJSONBackup(workspace, workspace.batches.length);
+              downloadWorkspaceJSONBackup(workspace);
               setFeedback({
                 type: 'success',
                 message: `Fail sandaran JSON (${workspace.batches.length} batch) berjaya dimuat turun.`,

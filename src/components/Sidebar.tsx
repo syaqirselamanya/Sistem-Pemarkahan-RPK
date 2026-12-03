@@ -28,39 +28,13 @@ interface SidebarProps {
 const NAV_ITEMS: Array<{
   id: ActiveTab;
   label: string;
-  description: string;
   icon: typeof LayoutGrid;
 }> = [
-  {
-    id: 'dashboard',
-    label: 'Ringkasan Kelas',
-    description: 'Matriks markah & status CU',
-    icon: LayoutGrid,
-  },
-  {
-    id: 'cu-entry',
-    label: 'Kemasukan Ikut CU',
-    description: 'Isi markah semua pelatih serentak',
-    icon: ClipboardEdit,
-  },
-  {
-    id: 'reports',
-    label: 'Laporan RPK',
-    description: 'Pratonton & cetak portfolio A4',
-    icon: Printer,
-  },
-  {
-    id: 'students',
-    label: 'Senarai Pelatih',
-    description: 'Urus nama & No. KP',
-    icon: Users,
-  },
-  {
-    id: 'settings',
-    label: 'Tetapan & Eksport',
-    description: 'Program, CU & fail Excel',
-    icon: Settings,
-  },
+  { id: 'dashboard', label: 'Ringkasan Kelas', icon: LayoutGrid },
+  { id: 'cu-entry', label: 'Kemasukan Ikut CU', icon: ClipboardEdit },
+  { id: 'reports', label: 'Laporan RPK', icon: Printer },
+  { id: 'students', label: 'Senarai Pelatih', icon: Users },
+  { id: 'settings', label: 'Tetapan & Eksport', icon: Settings },
 ];
 
 export function Sidebar({

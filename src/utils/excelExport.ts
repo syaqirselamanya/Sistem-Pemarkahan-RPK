@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import type { AppState, CUMarks, Student } from '../types/rpk';
+import type { AppState, CUMarks, Student, WorkspaceState } from '../types/rpk';
 import {
   computeStudentRPK,
   createEmptyCUMarks,
@@ -374,28 +374,14 @@ export function downloadRPKExcel(state: AppState): void {
   XLSX.writeFile(wb, filename);
 }
 
-export function downloadJSONBackup(state: AppState): void {
-  const blob = new Blob([JSON.stringify(state, null, 2)], {
-    type: 'application/json;charset=utf-8',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `e-RPK_Backup_Batch_${state.config.noBatch || '1'}.json`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
-export function downloadWorkspaceJSONBackup(workspace: unknown, batchCount: number): void {
+export function downloadWorkspaceJSONBackup(workspace: WorkspaceState): void {
   const blob = new Blob([JSON.stringify(workspace, null, 2)], {
     type: 'application/json;charset=utf-8',
   });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `e-RPK_Backup_${batchCount}_Batch.json`;
+  link.download = `e-RPK_Backup_${workspace.batches.length}_Batch.json`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

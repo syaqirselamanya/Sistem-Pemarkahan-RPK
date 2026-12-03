@@ -8,10 +8,11 @@ import {
   Printer,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { AppState, CUConfig, ProgramConfig } from '../types/rpk';
+import type { AppState, ProgramConfig } from '../types/rpk';
 import { downloadRPKPdf } from '../utils/pdfExport';
 import { computeStudentRPK, formatScore } from '../utils/rpkCalculator';
 import { OfficialRPKSheet } from './OfficialRPKSheet';
+import { ProgramQuickEditor } from './ProgramQuickEditor';
 
 interface ReportPreviewViewProps {
   state: AppState;
@@ -39,15 +40,6 @@ export function ReportPreviewView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [printNotice, setPrintNotice] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
-
-  const updateCU = (cuId: string, patch: Partial<CUConfig>) => {
-    onUpdateConfig({
-      ...state.config,
-      cus: state.config.cus.map((cu) =>
-        cu.id === cuId ? { ...cu, ...patch } : cu,
-      ),
-    });
-  };
 
   const selectedIndex = useMemo(() => {
     const idx = state.students.findIndex((s) => s.id === selectedStudentId);
@@ -293,94 +285,13 @@ export function ReportPreviewView({
 
       {/* Quick Inline Editor for Program & CU Names (Updates Official Sheet Live) */}
       {showQuickEdit && (
-        <section className="bg-white border border-blue-200 rounded-lg p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Sunting Maklumat Program &amp; Nama CU (Kemas Kini Terus pada Helaian RPK)
-            </h2>
-            <button
-              type="button"
-              onClick={() => setShowQuickEdit(false)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md"
-            >
-              <Check className="w-3.5 h-3.5" aria-hidden="true" />
-              Selesai
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-4">
-              <label htmlFor="rpt-pb" className="block text-xs font-semibold text-slate-700 mb-1">
-                Nama PB
-              </label>
-              <input
-                id="rpt-pb"
-                type="text"
-                value={state.config.namaPB}
-                onChange={(e) =>
-                  onUpdateConfig({ ...state.config, namaPB: e.target.value })
-                }
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
-              />
-            </div>
-            <div className="md:col-span-6">
-              <label htmlFor="rpt-program" className="block text-xs font-semibold text-slate-700 mb-1">
-                Nama / Kod Program NOSS
-              </label>
-              <input
-                id="rpt-program"
-                type="text"
-                value={state.config.namaProgramNOSS}
-                onChange={(e) =>
-                  onUpdateConfig({
-                    ...state.config,
-                    namaProgramNOSS: e.target.value,
-                  })
-                }
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label htmlFor="rpt-batch" className="block text-xs font-semibold text-slate-700 mb-1">
-                No. Batch
-              </label>
-              <input
-                id="rpt-batch"
-                type="text"
-                value={state.config.noBatch}
-                onChange={(e) =>
-                  onUpdateConfig({ ...state.config, noBatch: e.target.value })
-                }
-                className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
-              />
-            </div>
-          </div>
-          <div className="pt-2 border-t border-slate-100 grid grid-cols-1 gap-2">
-            {state.config.cus.map((cu, idx) => (
-              <div
-                key={cu.id}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
-              >
-                <span className="sm:col-span-1 text-xs font-mono font-semibold text-slate-500">
-                  CU{idx + 1}
-                </span>
-                <input
-                  type="text"
-                  value={cu.kodCU}
-                  onChange={(e) => updateCU(cu.id, { kodCU: e.target.value })}
-                  aria-label={`Kod CU${idx + 1} pada laporan`}
-                  className="sm:col-span-4 px-2.5 py-1 text-xs font-mono border border-slate-300 rounded-md"
-                />
-                <input
-                  type="text"
-                  value={cu.namaCU}
-                  onChange={(e) => updateCU(cu.id, { namaCU: e.target.value })}
-                  aria-label={`Nama CU${idx + 1} pada laporan`}
-                  className="sm:col-span-7 px-2.5 py-1 text-xs border border-slate-300 rounded-md"
-                />
-              </div>
-            ))}
-          </div>
-        </section>
+        <ProgramQuickEditor
+          config={state.config}
+          idPrefix="rpt"
+          title="Sunting Maklumat Program & Nama CU (Kemas Kini Terus pada Helaian RPK)"
+          onUpdateConfig={onUpdateConfig}
+          onClose={() => setShowQuickEdit(false)}
+        />
       )}
 
       {/* Optional MySPIKE Quick-Copy Helper (Blue Cells Only) */}

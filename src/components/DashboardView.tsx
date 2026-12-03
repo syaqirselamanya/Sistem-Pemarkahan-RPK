@@ -1,11 +1,12 @@
-import { ArrowRight, Check, ClipboardEdit, Pencil, Printer, Search } from 'lucide-react';
+import { ArrowRight, ClipboardEdit, Pencil, Printer, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { AppState, CUConfig, CompetencyStatus, ProgramConfig } from '../types/rpk';
+import type { AppState, CompetencyStatus, ProgramConfig } from '../types/rpk';
 import {
   computeClassSummary,
   computeStudentRPK,
   formatScore,
 } from '../utils/rpkCalculator';
+import { ProgramQuickEditor } from './ProgramQuickEditor';
 
 interface DashboardViewProps {
   state: AppState;
@@ -42,15 +43,6 @@ export function DashboardView({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | CompetencyStatus>('all');
   const [editingMeta, setEditingMeta] = useState(false);
-
-  const updateCU = (cuId: string, patch: Partial<CUConfig>) => {
-    onUpdateConfig({
-      ...state.config,
-      cus: state.config.cus.map((cu) =>
-        cu.id === cuId ? { ...cu, ...patch } : cu,
-      ),
-    });
-  };
 
   const summary = useMemo(() => computeClassSummary(state), [state]);
   const computedStudents = useMemo(
@@ -117,123 +109,14 @@ export function DashboardView({
         </div>
 
         {editingMeta && (
-          <div className="bg-white border border-blue-200 rounded-lg p-4 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900">
-                Sunting Maklumat Program &amp; Nama CU
-              </h2>
-              <button
-                type="button"
-                onClick={() => setEditingMeta(false)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md"
-              >
-                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                Selesai
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div className="md:col-span-4">
-                <label
-                  htmlFor="dash-nama-pb"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
-                  Nama Pusat Bertauliah (PB)
-                </label>
-                <input
-                  id="dash-nama-pb"
-                  type="text"
-                  value={state.config.namaPB}
-                  onChange={(e) =>
-                    onUpdateConfig({ ...state.config, namaPB: e.target.value })
-                  }
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                />
-              </div>
-              <div className="md:col-span-6">
-                <label
-                  htmlFor="dash-nama-program"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
-                  Nama / Kod Program NOSS
-                </label>
-                <input
-                  id="dash-nama-program"
-                  type="text"
-                  value={state.config.namaProgramNOSS}
-                  onChange={(e) =>
-                    onUpdateConfig({
-                      ...state.config,
-                      namaProgramNOSS: e.target.value,
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label
-                  htmlFor="dash-no-batch"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
-                  No. Batch
-                </label>
-                <input
-                  id="dash-no-batch"
-                  type="text"
-                  value={state.config.noBatch}
-                  onChange={(e) =>
-                    onUpdateConfig({ ...state.config, noBatch: e.target.value })
-                  }
-                  className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                />
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 space-y-2">
-              <p className="text-xs font-semibold text-slate-700">
-                Kod &amp; Nama Unit Kompetensi (CU)
-              </p>
-              <div className="grid grid-cols-1 gap-2">
-                {state.config.cus.map((cu, idx) => (
-                  <div
-                    key={cu.id}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
-                  >
-                    <span className="sm:col-span-1 text-xs font-mono font-semibold text-slate-500">
-                      CU{idx + 1}
-                    </span>
-                    <input
-                      type="text"
-                      value={cu.kodCU}
-                      onChange={(e) => updateCU(cu.id, { kodCU: e.target.value })}
-                      aria-label={`Sunting Kod CU${idx + 1}`}
-                      placeholder="Kod CU"
-                      className="sm:col-span-4 px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                    />
-                    <input
-                      type="text"
-                      value={cu.namaCU}
-                      onChange={(e) => updateCU(cu.id, { namaCU: e.target.value })}
-                      aria-label={`Sunting Nama CU${idx + 1}`}
-                      placeholder="Nama CU"
-                      className="sm:col-span-5 px-2.5 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                    />
-                    <label className="sm:col-span-2 inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={cu.cuDominan}
-                        onChange={(e) =>
-                          updateCU(cu.id, { cuDominan: e.target.checked })
-                        }
-                        className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                      />
-                      Dominan
-                    </label>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <ProgramQuickEditor
+            config={state.config}
+            idPrefix="dash"
+            title="Sunting Maklumat Program & Nama CU"
+            showDominan
+            onUpdateConfig={onUpdateConfig}
+            onClose={() => setEditingMeta(false)}
+          />
         )}
       </section>
 
