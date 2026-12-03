@@ -147,55 +147,63 @@ export function Sidebar({
               : 'Belum ada batch'}
           </p>
         )}
-
-        {canCreateBatch && (
-          <button
-            type="button"
-            onClick={() => {
-              onOpenBatchManager();
-              onCloseMobile();
-            }}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 rounded-md transition-colors"
-          >
-            <Layers className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-            Urus Semua Batch
-          </button>
-        )}
       </div>
 
-      {/* Role-Based Navigation */}
+      {/* Role-Based Grouped Navigation */}
       <nav
         aria-label="Navigasi utama"
-        className="flex-1 px-3 py-3 space-y-1 overflow-y-auto"
+        className="flex-1 px-3 py-3 space-y-4 overflow-y-auto"
       >
-        {navItems.map((item) => {
-          const Icon = TAB_ICONS[item.id];
-          const isActive = activeTab === item.id;
+        {(
+          [
+            { id: 'utama', label: null },
+            { id: 'penilaian', label: 'Penilaian' },
+            { id: 'pentadbiran', label: 'Pentadbiran' },
+          ] as const
+        ).map((section) => {
+          const sectionItems = navItems.filter(
+            (item) => item.group === section.id,
+          );
+          if (sectionItems.length === 0) return null;
+
           return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                onSelectTab(item.id);
-                onCloseMobile();
-              }}
-              aria-current={isActive ? 'page' : undefined}
-              className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
-                isActive
-                  ? 'bg-blue-50 text-blue-800 font-semibold'
-                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-medium'
-              }`}
-            >
-              <Icon
-                className={`w-4 h-4 shrink-0 ${
-                  isActive ? 'text-blue-700' : 'text-slate-400'
-                }`}
-                aria-hidden="true"
-              />
-              <span className="text-sm whitespace-nowrap truncate">
-                {item.label}
-              </span>
-            </button>
+            <div key={section.id} className="space-y-0.5">
+              {section.label && (
+                <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  {section.label}
+                </p>
+              )}
+              {sectionItems.map((item) => {
+                const Icon = TAB_ICONS[item.id];
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectTab(item.id);
+                      onCloseMobile();
+                    }}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
+                      isActive
+                        ? 'bg-blue-50 text-blue-800 font-semibold'
+                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-medium'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? 'text-blue-700' : 'text-slate-400'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="text-sm whitespace-nowrap truncate">
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           );
         })}
       </nav>

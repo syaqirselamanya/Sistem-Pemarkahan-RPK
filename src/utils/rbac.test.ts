@@ -96,14 +96,16 @@ test('role navigation menus expose only authorized sections per role', () => {
   const adminMenus = getNavigationItemsForRole('admin').map((m) => m.id);
   const trainerMenus = getNavigationItemsForRole('trainer').map((m) => m.id);
 
-  assert.ok(ownerMenus.includes('admins'));
   assert.ok(ownerMenus.includes('users'));
-  assert.ok(ownerMenus.includes('trainers'));
+  assert.ok(ownerMenus.includes('settings'));
+  assert.equal(ownerMenus.includes('admins'), false);
+  assert.equal(ownerMenus.includes('trainers'), false);
 
   assert.ok(adminMenus.includes('trainers'));
-  assert.ok(adminMenus.includes('assignments'));
+  assert.ok(adminMenus.includes('settings'));
   assert.equal(adminMenus.includes('admins'), false);
   assert.equal(adminMenus.includes('users'), false);
+  assert.equal(adminMenus.includes('assignments'), false);
 
   assert.equal(trainerMenus.includes('trainers'), false);
   assert.equal(trainerMenus.includes('admins'), false);

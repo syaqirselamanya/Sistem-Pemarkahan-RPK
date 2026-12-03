@@ -57,6 +57,7 @@ export function UserManagementView({
     null,
   );
   const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>(
     'all',
   );
@@ -99,9 +100,22 @@ export function UserManagementView({
     });
   }, [profiles, mode]);
 
+  const roleCounts = useMemo(
+    () => ({
+      all: scopedProfiles.length,
+      owner: scopedProfiles.filter((p) => p.role === 'owner').length,
+      admin: scopedProfiles.filter((p) => p.role === 'admin').length,
+      trainer: scopedProfiles.filter((p) => p.role === 'trainer').length,
+    }),
+    [scopedProfiles],
+  );
+
   const filteredProfiles = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scopedProfiles.filter((p) => {
+      if (mode === 'all' && roleFilter !== 'all' && p.role !== roleFilter) {
+        return false;
+      }
       if (statusFilter === 'active' && !p.is_active) return false;
       if (statusFilter === 'inactive' && p.is_active) return false;
       if (!q) return true;
@@ -111,7 +125,7 @@ export function UserManagementView({
         ROLE_LABELS[p.role].toLowerCase().includes(q)
       );
     });
-  }, [scopedProfiles, search, statusFilter]);
+  }, [scopedProfiles, mode, roleFilter, search, statusFilter]);
 
   const headerMeta =
     mode === 'trainers'
@@ -354,7 +368,13 @@ export function UserManagementView({
               />
             </div>
 
-            <div className="md:col-span-3">
+            <div
+              className={
+                mode === 'all' && currentUser.role === 'owner'
+                  ? 'md:col-span-2'
+                  : 'md:col-span-3'
+              }
+            >
               <label
                 htmlFor="new-user-password"
                 className="block text-xs font-semibold text-slate-700 mb-1"
@@ -366,14 +386,14 @@ export function UserManagementView({
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 8 aksara"
+                placeholder="Min. 8 aksara"
                 required
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
 
             {mode === 'all' && currentUser.role === 'owner' ? (
-              <div className="md:col-span-1">
+              <div className="md:col-span-2">
                 <label
                   htmlFor="new-user-role"
                   className="block text-xs font-semibold text-slate-700 mb-1"
@@ -440,6 +460,36 @@ export function UserManagementView({
                 className="pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 w-56"
               />
             </div>
+
+            {mode === 'all' && (
+              <div
+                role="group"
+                aria-label="Tapis peranan pengguna"
+                className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg"
+              >
+                {(
+                  [
+                    { id: 'all', label: `Semua (${roleCounts.all})` },
+                    { id: 'admin', label: `Admin (${roleCounts.admin})` },
+                    { id: 'trainer', label: `Trainer (${roleCounts.trainer})` },
+                    { id: 'owner', label: `Owner (${roleCounts.owner})` },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setRoleFilter(opt.id)}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                      roleFilter === opt.id
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div
               role="group"

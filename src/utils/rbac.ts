@@ -37,8 +37,6 @@ export function getNavigationItemsForRole(role: UserRole): RoleNavItem[] {
       { id: 'cu-management', label: 'CU', group: 'penilaian' },
       { id: 'cu-entry', label: 'Pemarkahan', group: 'penilaian' },
       { id: 'reports', label: 'Laporan', group: 'penilaian' },
-      { id: 'trainers', label: 'Pengurusan Trainer', group: 'pentadbiran' },
-      { id: 'admins', label: 'Pengurusan Admin', group: 'pentadbiran' },
       { id: 'users', label: 'Pengurusan Pengguna', group: 'pentadbiran' },
       { id: 'settings', label: 'Tetapan', group: 'pentadbiran' },
     ];
@@ -48,12 +46,11 @@ export function getNavigationItemsForRole(role: UserRole): RoleNavItem[] {
     return [
       { id: 'dashboard', label: 'Dashboard', group: 'utama' },
       { id: 'batches', label: 'Semua Batch', group: 'utama' },
-      { id: 'trainers', label: 'Pengurusan Trainer', group: 'pentadbiran' },
-      { id: 'assignments', label: 'Assignment Trainer', group: 'pentadbiran' },
       { id: 'students', label: 'Pelajar', group: 'penilaian' },
       { id: 'cu-management', label: 'CU', group: 'penilaian' },
       { id: 'cu-entry', label: 'Pemarkahan', group: 'penilaian' },
       { id: 'reports', label: 'Laporan', group: 'penilaian' },
+      { id: 'trainers', label: 'Pengurusan Trainer', group: 'pentadbiran' },
       { id: 'settings', label: 'Tetapan', group: 'pentadbiran' },
     ];
   }
