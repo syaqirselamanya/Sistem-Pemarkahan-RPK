@@ -5,8 +5,12 @@ import {
   createEmptyCUMarks,
   createEmptyCoreAbilities,
   createEmptyLatihanIndustri,
+  formatCompactNumber,
   getActiveTugasanCount,
+  getDerivedWeightTotals,
+  getSheetTugasanColumnCount,
   parseScoreInput,
+  resolveJPKWeights,
   roundTo,
   sanitizeSheetName,
 } from './rpkCalculator';
@@ -77,6 +81,22 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
 
   // Individual Sheet per Student (1 sheet = 1 student, matching Google Sheets structure)
   const usedNames = new Set<string>(['RINGKASAN KELAS']);
+  const weights = resolveJPKWeights(state.config.weights);
+  const weightTotals = getDerivedWeightTotals(weights);
+  const sheetTugasanCols = getSheetTugasanColumnCount(state.config.cus);
+  const totalCols = 26 + sheetTugasanCols;
+
+  const wPengetahuan = formatCompactNumber(weightTotals.pengetahuan);
+  const wAmali = formatCompactNumber(weights.amali);
+  const wPKK = formatCompactNumber(weightTotals.pkk);
+  const wPAPeng = formatCompactNumber(weights.paPengetahuan);
+  const wPAPres = formatCompactNumber(weights.paPrestasi);
+  const wPA = formatCompactNumber(weightTotals.pa);
+  const wCAPeng = formatCompactNumber(weights.caPengetahuan);
+  const wCAPres = formatCompactNumber(weights.caPrestasi);
+  const wLIPenyelia = formatCompactNumber(weights.liPenyelia);
+  const wLIBukuLog = formatCompactNumber(weights.liBukuLog);
+  const wLILaporan = formatCompactNumber(weights.liLaporan);
 
   state.students.forEach((student, index) => {
     const computed = computeStudentRPK(student, state.config);
@@ -89,9 +109,9 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
     usedNames.add(sheetName);
 
     const aoa: Array<Array<string | number>> = [
-      Array(32).fill('').map((_, i) => (i === 31 ? 'JPK/RPK2023/T123' : '')),
-      Array(32).fill('').map((_, i) => (i === 12 ? 'REKOD PENILAIAN KREDIT (RPK)' : '')),
-      Array(32).fill('').map((_, i) => (i === 11 ? 'PENILAIAN KERJA KURSUS & PENILAIAN AKHIR - T1/T2/T3' : '')),
+      Array(totalCols).fill('').map((_, i) => (i === totalCols - 1 ? 'JPK/RPK2023/T123' : '')),
+      Array(totalCols).fill('').map((_, i) => (i === 12 ? 'REKOD PENILAIAN KREDIT (RPK)' : '')),
+      Array(totalCols).fill('').map((_, i) => (i === 11 ? 'PENILAIAN KERJA KURSUS & PENILAIAN AKHIR - T1/T2/T3' : '')),
       [],
       [
         `NAMA PB : ${state.config.namaPB}`,
@@ -100,7 +120,7 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
         '',
         '',
         `NAMA PELATIH : ${student.nama}`,
-        ...Array(26).fill(''),
+        ...Array(totalCols - 6).fill(''),
       ],
       [
         '',
@@ -109,7 +129,7 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
         '',
         '',
         `NO KAD PENGENALAN : ${student.noKP}`,
-        ...Array(26).fill(''),
+        ...Array(totalCols - 6).fill(''),
       ],
       [
         `NO. BATCH: ${state.config.noBatch}`,
@@ -117,9 +137,9 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
         '',
         '',
         '',
-        'PENILAIAN KERJA KURSUS - PKK (70%)',
-        ...Array(20).fill(''),
-        'PENILAIAN AKHIR - PA (30%)',
+        `PENILAIAN KERJA KURSUS - PKK (${wPKK}%)`,
+        ...Array(sheetTugasanCols + 14).fill(''),
+        `PENILAIAN AKHIR - PA (${wPA}%)`,
         '',
         '',
         '',
@@ -132,17 +152,17 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
         '',
         '',
         '',
-        'PENGETAHUAN 21%',
-        ...Array(16).fill(''),
-        'PRESTASI 49%',
+        `PENGETAHUAN ${wPengetahuan}%`,
+        ...Array(sheetTugasanCols + 10).fill(''),
+        `PRESTASI ${wAmali}%`,
         '',
         '',
+        `Peratusan PKK (${wPKK}%)`,
+        `PENGETAHUAN ${wPAPeng}%`,
         '',
-        'PENGETAHUAN 9%',
+        `PRESTASI ${wPAPres}%`,
         '',
-        'PRESTASI 21%',
-        '',
-        'Peratusan PA (30%)',
+        `Peratusan PA (${wPA}%)`,
         '',
       ],
       [
@@ -151,14 +171,7 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
         'NAMA CU',
         'CU DOMINAN',
         'KEHADIRAN',
-        'T1',
-        'T2',
-        'T3',
-        'T4',
-        'T5',
-        'T6',
-        'T7',
-        'T8',
+        ...Array.from({ length: sheetTugasanCols }, (_, i) => `T${i + 1}`),
         'Jumlah',
         'Purata',
         'Peratusan',
@@ -169,33 +182,34 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
         'Purata',
         'Peratusan',
         'Jumlah Peratusan Pengetahuan (100%) - MySpike',
-        'Peratusan Pengetahuan (21%)',
-        'Ujian Amali (49%)',
+        `Peratusan Pengetahuan (${wPengetahuan}%)`,
+        `Ujian Amali (${wAmali}%)`,
         'Jumlah Peratusan Prestasi (100%) - MySpike',
-        'Peratusan Prestasi (49%)',
-        'Peratusan PKK (70%)',
+        `Peratusan Prestasi (${wAmali}%)`,
+        `Peratusan PKK (${wPKK}%)`,
         'PA Pengetahuan (100%) - MySpike',
-        'Peratusan 9%',
+        `Peratusan ${wPAPeng}%`,
         'PA Prestasi (100%) - MySpike',
-        'Peratusan 21%',
-        'Peratusan PA (30%)',
+        `Peratusan ${wPAPres}%`,
+        `Peratusan PA (${wPA}%)`,
         'PERATUS KESELURUHAN',
       ],
     ];
 
     computed.rows.forEach((row, rowIndex) => {
-      const raw = student.cuMarks[row.cuId] ?? createEmptyCUMarks();
+      const raw = student.cuMarks[row.cuId] ?? createEmptyCUMarks(sheetTugasanCols);
       const cuConfig = state.config.cus[rowIndex];
-      const activeCount = cuConfig ? getActiveTugasanCount(cuConfig) : 8;
+      const activeCount = cuConfig ? getActiveTugasanCount(cuConfig) : sheetTugasanCols;
       aoa.push([
         row.bil,
         row.kodCU,
         row.namaCU,
         row.cuDominan ? 'YA' : 'TIDAK',
         formatCellValue(row.kehadiran, 0),
-        ...raw.tugasan.map((t, idx) =>
-          idx < activeCount ? formatCellValue(t, 0) : '-',
-        ),
+        ...Array.from({ length: sheetTugasanCols }, (_, idx) => {
+          const t = raw.tugasan[idx] ?? null;
+          return idx < activeCount ? formatCellValue(t, 0) : '-';
+        }),
         row.tugasanFilledCount > 0 ? row.tugasanJumlah : '-',
         row.tugasanFilledCount > 0 ? row.tugasanPurata : '-',
         row.tugasanFilledCount > 0 ? row.tugasanPeratusan : '-',
@@ -233,8 +247,8 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
     aoa.push([
       '',
       'TAHAP',
-      'PENGETAHUAN 30%',
-      'PRESTASI 70%',
+      `PENGETAHUAN ${wCAPeng}%`,
+      `PRESTASI ${wCAPres}%`,
       'JUMLAH MARKAH (100%) - MySpike',
       '',
       'KEHADIRAN > 80%',
@@ -247,7 +261,7 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
       formatCellValue(student.coreAbilities.tahap1.prestasi, 2),
       computed.coreAbilities.tahap1Jumlah,
       '',
-      'PENYELIA (30%)',
+      `PENYELIA (${wLIPenyelia}%)`,
       formatCellValue(student.latihanIndustri.penyelia, 2),
     ]);
     aoa.push([
@@ -257,7 +271,7 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
       formatCellValue(student.coreAbilities.tahap2.prestasi, 2),
       computed.coreAbilities.tahap2Jumlah,
       '',
-      'BUKU LOG (35%)',
+      `BUKU LOG (${wLIBukuLog}%)`,
       formatCellValue(student.latihanIndustri.bukuLog, 2),
     ]);
     aoa.push([
@@ -267,7 +281,7 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
       formatCellValue(student.coreAbilities.tahap3.prestasi, 2),
       computed.coreAbilities.tahap3Jumlah,
       '',
-      'LAPORAN LI (35%)',
+      `LAPORAN LI (${wLILaporan}%)`,
       formatCellValue(student.latihanIndustri.laporanLI, 2),
     ]);
     aoa.push([
@@ -338,7 +352,7 @@ export function buildRPKWorkbook(state: AppState): XLSX.WorkBook {
       { wch: 30 },
       { wch: 11 },
       { wch: 10 },
-      ...Array(8).fill({ wch: 6 }),
+      ...Array.from({ length: sheetTugasanCols }, () => ({ wch: 6 })),
       { wch: 8 },
       { wch: 8 },
       { wch: 10 },
@@ -430,10 +444,25 @@ export async function importRPKExcelFile(
       }
     }
 
+    // Detect dynamic T1..TN column span from header row if present
+    let detectedTugasanCols = 8;
+    for (const row of rows.slice(0, 15)) {
+      if (!row) continue;
+      const upperRow = row.map((c) => String(c ?? '').trim().toUpperCase());
+      const t1Idx = upperRow.indexOf('T1');
+      const utIdx = upperRow.indexOf('UT');
+      if (t1Idx !== -1 && utIdx > t1Idx + 3) {
+        detectedTugasanCols = utIdx - t1Idx - 3;
+        break;
+      }
+    }
+
     // Attempt to parse CU rows matching current config CU codes
     const cuMarks: Record<string, CUMarks> = {};
     for (const cu of currentState.config.cus) {
-      cuMarks[cu.id] = createEmptyCUMarks();
+      cuMarks[cu.id] = createEmptyCUMarks(
+        Math.max(cu.tugasanCount, detectedTugasanCols),
+      );
     }
 
     for (const row of rows) {
@@ -446,30 +475,24 @@ export async function importRPKExcelFile(
         const kodIdx = rowStrings.findIndex(
           (cell) => cell.toUpperCase() === matchedCU.kodCU.toUpperCase(),
         );
-        // Layout: KOD CU (+0), NAMA CU (+1), CU DOMINAN (+2), KEHADIRAN (+3), T1..T8 (+4..+11)
+        // Layout: KOD CU (+0), NAMA CU (+1), CU DOMINAN (+2), KEHADIRAN (+3), T1..TN (+4..+4+N-1)
         const kehadiran = parseScoreInput(rowStrings[kodIdx + 3] ?? '');
-        const tugasan: CUMarks['tugasan'] = [
-          parseScoreInput(rowStrings[kodIdx + 4] ?? ''),
-          parseScoreInput(rowStrings[kodIdx + 5] ?? ''),
-          parseScoreInput(rowStrings[kodIdx + 6] ?? ''),
-          parseScoreInput(rowStrings[kodIdx + 7] ?? ''),
-          parseScoreInput(rowStrings[kodIdx + 8] ?? ''),
-          parseScoreInput(rowStrings[kodIdx + 9] ?? ''),
-          parseScoreInput(rowStrings[kodIdx + 10] ?? ''),
-          parseScoreInput(rowStrings[kodIdx + 11] ?? ''),
-        ];
-        const ut = parseScoreInput(rowStrings[kodIdx + 15] ?? '');
-        const kz = parseScoreInput(rowStrings[kodIdx + 16] ?? '');
-        const lt = parseScoreInput(rowStrings[kodIdx + 17] ?? '');
+        const tugasan = Array.from({ length: detectedTugasanCols }, (_, i) =>
+          parseScoreInput(rowStrings[kodIdx + 4 + i] ?? ''),
+        );
+        const utOffset = 4 + detectedTugasanCols + 3;
+        const ut = parseScoreInput(rowStrings[kodIdx + utOffset] ?? '');
+        const kz = parseScoreInput(rowStrings[kodIdx + utOffset + 1] ?? '');
+        const lt = parseScoreInput(rowStrings[kodIdx + utOffset + 2] ?? '');
         cuMarks[matchedCU.id] = {
           kehadiran,
           tugasan,
           ut,
           kz,
           lt,
-          ujianAmali: parseScoreInput(rowStrings[kodIdx + 23] ?? ''),
-          paPengetahuan: parseScoreInput(rowStrings[kodIdx + 27] ?? ''),
-          paPrestasi: parseScoreInput(rowStrings[kodIdx + 29] ?? ''),
+          ujianAmali: parseScoreInput(rowStrings[kodIdx + utOffset + 8] ?? ''),
+          paPengetahuan: parseScoreInput(rowStrings[kodIdx + utOffset + 12] ?? ''),
+          paPrestasi: parseScoreInput(rowStrings[kodIdx + utOffset + 14] ?? ''),
         };
       }
     }

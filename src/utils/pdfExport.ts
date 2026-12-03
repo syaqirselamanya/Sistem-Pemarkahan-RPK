@@ -7,6 +7,9 @@ import {
   formatCompactNumber,
   formatScore,
   getActiveTugasanCount,
+  getDerivedWeightTotals,
+  getSheetTugasanColumnCount,
+  resolveJPKWeights,
 } from './rpkCalculator';
 
 const PAGE_WIDTH_MM = 297;
@@ -21,30 +24,31 @@ const COLOR_GRAY: [number, number, number] = [242, 242, 242];
 const COLOR_WHITE: [number, number, number] = [255, 255, 255];
 const COLOR_BLACK: [number, number, number] = [0, 0, 0];
 
-// Relative column weights for the 35-column official JPK/RPK2023/T123 table
-const COL_WEIGHTS = [
-  1.6, // 0: BIL
-  6.8, // 1: KOD CU
-  7.2, // 2: NAMA CU
-  3.2, // 3: CU DOMINAN
-  3.5, // 4: KEHADIRAN
-  1.85, 1.85, 1.85, 1.85, 1.85, 1.85, 1.85, 1.85, // 5..12: T1..T8
-  2.5, 2.5, 3.0, // 13..15: Tugasan Jumlah, Purata, Peratusan
-  1.85, 1.85, 1.85, // 16..18: UT, KZ, LT
-  2.5, 2.5, 3.0, // 19..21: Teori Jumlah, Purata, Peratusan
-  3.8, 3.5, // 22..23: MySpike Peng (100%), Peratusan Peng (21%)
-  3.0, 3.0, 3.6, 3.3, // 24..27: Ujian Amali, Jumlah Markah, MySpike Pres, Peratusan Pres
-  3.3, // 28: Peratusan PKK (70%)
-  3.4, 3.0, // 29..30: PA Peng 100%, Peratusan 9%
-  3.4, 3.0, // 31..32: PA Pres 100%, Peratusan 21%
-  3.1, // 33: Peratusan PA (30%)
-  4.3, // 34: PERATUS KESELURUHAN
-];
-
-function getNormalizedColumnStyles(): Record<number, Partial<Styles>> {
-  const total = COL_WEIGHTS.reduce((sum, w) => sum + w, 0);
+function getNormalizedColumnStyles(
+  sheetTugasanCols: number,
+): Record<number, Partial<Styles>> {
+  const tugasanWeight = 14.8 / sheetTugasanCols;
+  const colWeights = [
+    1.6, // 0: BIL
+    6.8, // 1: KOD CU
+    7.2, // 2: NAMA CU
+    3.2, // 3: CU DOMINAN
+    3.5, // 4: KEHADIRAN
+    ...Array.from({ length: sheetTugasanCols }, () => tugasanWeight),
+    2.5, 2.5, 3.0, // Tugasan Jumlah, Purata, Peratusan
+    1.85, 1.85, 1.85, // UT, KZ, LT
+    2.5, 2.5, 3.0, // Teori Jumlah, Purata, Peratusan
+    3.8, 3.5, // MySpike Peng (100%), Peratusan Peng
+    3.0, 3.0, 3.6, 3.3, // Ujian Amali, Jumlah Markah, MySpike Pres, Peratusan Pres
+    3.3, // Peratusan PKK
+    3.4, 3.0, // PA Peng 100%, Peratusan
+    3.4, 3.0, // PA Pres 100%, Peratusan
+    3.1, // Peratusan PA
+    4.3, // PERATUS KESELURUHAN
+  ];
+  const total = colWeights.reduce((sum, w) => sum + w, 0);
   const styles: Record<number, Partial<Styles>> = {};
-  COL_WEIGHTS.forEach((w, idx) => {
+  colWeights.forEach((w, idx) => {
     styles[idx] = {
       cellWidth: (w / total) * USABLE_WIDTH_MM,
       halign: idx === 2 ? 'left' : 'center',
@@ -73,6 +77,23 @@ function renderStudentPage(
   }
 
   const computed = computeStudentRPK(student, config);
+  const weights = resolveJPKWeights(config.weights);
+  const weightTotals = getDerivedWeightTotals(weights);
+  const sheetTugasanCols = getSheetTugasanColumnCount(config.cus);
+
+  const wTugasan = formatCompactNumber(weights.tugasan);
+  const wTeori = formatCompactNumber(weights.teori);
+  const wPengetahuan = formatCompactNumber(weightTotals.pengetahuan);
+  const wAmali = formatCompactNumber(weights.amali);
+  const wPKK = formatCompactNumber(weightTotals.pkk);
+  const wPAPeng = formatCompactNumber(weights.paPengetahuan);
+  const wPAPres = formatCompactNumber(weights.paPrestasi);
+  const wPA = formatCompactNumber(weightTotals.pa);
+  const wCAPeng = formatCompactNumber(weights.caPengetahuan);
+  const wCAPres = formatCompactNumber(weights.caPrestasi);
+  const wLIPenyelia = formatCompactNumber(weights.liPenyelia);
+  const wLIBukuLog = formatCompactNumber(weights.liBukuLog);
+  const wLILaporan = formatCompactNumber(weights.liLaporan);
 
   // Top-right official form code
   doc.setFont('helvetica', 'bold');
@@ -110,7 +131,7 @@ function renderStudentPage(
       },
       {
         content: `NAMA PELATIH : ${student.nama}`,
-        colSpan: 30,
+        colSpan: sheetTugasanCols + 22,
         styles: {
           halign: 'left',
           fillColor: COLOR_WHITE,
@@ -123,7 +144,7 @@ function renderStudentPage(
     [
       {
         content: `NO KAD PENGENALAN : ${student.noKP}`,
-        colSpan: 30,
+        colSpan: sheetTugasanCols + 22,
         styles: {
           halign: 'left',
           fillColor: COLOR_WHITE,
@@ -132,7 +153,7 @@ function renderStudentPage(
         },
       },
     ],
-    // Row 3: NO. BATCH | PKK (70%) | PA (30%) | PERATUS KESELURUHAN
+    // Row 3: NO. BATCH | PKK | PA | PERATUS KESELURUHAN
     [
       {
         content: `NO. BATCH: ${config.noBatch}`,
@@ -147,8 +168,8 @@ function renderStudentPage(
         },
       },
       {
-        content: 'PENILAIAN KERJA KURSUS - PKK (70%)',
-        colSpan: 24,
+        content: `PENILAIAN KERJA KURSUS - PKK (${wPKK}%)`,
+        colSpan: sheetTugasanCols + 16,
         styles: {
           halign: 'center',
           fillColor: COLOR_GRAY,
@@ -157,7 +178,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'PENILAIAN AKHIR - PA (30%)',
+        content: `PENILAIAN AKHIR - PA (${wPA}%)`,
         colSpan: 5,
         styles: {
           halign: 'center',
@@ -178,11 +199,11 @@ function renderStudentPage(
         },
       },
     ],
-    // Row 4: PENGETAHUAN 21% | PRESTASI 49% | PKK (70%) | PENGETAHUAN 9% | PRESTASI 21% | PA (30%)
+    // Row 4: PENGETAHUAN | PRESTASI | PKK | PA PENGETAHUAN | PA PRESTASI | PA
     [
       {
-        content: 'PENGETAHUAN 21%',
-        colSpan: 19,
+        content: `PENGETAHUAN ${wPengetahuan}%`,
+        colSpan: sheetTugasanCols + 11,
         styles: {
           halign: 'center',
           fillColor: COLOR_YELLOW,
@@ -191,7 +212,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'PRESTASI 49%',
+        content: `PRESTASI ${wAmali}%`,
         colSpan: 4,
         styles: {
           halign: 'center',
@@ -201,7 +222,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'Peratusan\nPKK (70%)',
+        content: `Peratusan\nPKK (${wPKK}%)`,
         rowSpan: 3,
         styles: {
           halign: 'center',
@@ -212,7 +233,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'PENGETAHUAN\n9%',
+        content: `PENGETAHUAN\n${wPAPeng}%`,
         colSpan: 2,
         styles: {
           halign: 'center',
@@ -222,7 +243,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'PRESTASI\n21%',
+        content: `PRESTASI\n${wPAPres}%`,
         colSpan: 2,
         styles: {
           halign: 'center',
@@ -232,7 +253,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'Peratusan\nPA (30%)',
+        content: `Peratusan\nPA (${wPA}%)`,
         rowSpan: 3,
         styles: {
           halign: 'center',
@@ -257,8 +278,8 @@ function renderStudentPage(
         },
       },
       {
-        content: 'KERTAS TUGASAN (10%)',
-        colSpan: 11,
+        content: `KERTAS TUGASAN (${wTugasan}%)`,
+        colSpan: sheetTugasanCols + 3,
         styles: {
           halign: 'center',
           fillColor: COLOR_PEACH,
@@ -267,7 +288,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'Ujian Teori / Kuiz / Laporan Tugasan (11%)',
+        content: `Ujian Teori / Kuiz / Laporan Tugasan (${wTeori}%)`,
         colSpan: 6,
         styles: {
           halign: 'center',
@@ -288,7 +309,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'Peratusan Pengetahuan (21%)',
+        content: `Peratusan Pengetahuan (${wPengetahuan}%)`,
         rowSpan: 2,
         styles: {
           halign: 'center',
@@ -299,7 +320,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'Ujian Amali (49%)',
+        content: `Ujian Amali (${wAmali}%)`,
         styles: {
           halign: 'center',
           valign: 'middle',
@@ -331,7 +352,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'Peratusan Prestasi (49%)',
+        content: `Peratusan Prestasi (${wAmali}%)`,
         rowSpan: 2,
         styles: {
           halign: 'center',
@@ -353,7 +374,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'Peratusan 9%',
+        content: `Peratusan ${wPAPeng}%`,
         rowSpan: 2,
         styles: {
           halign: 'center',
@@ -375,7 +396,7 @@ function renderStudentPage(
         },
       },
       {
-        content: 'Peratusan 21%',
+        content: `Peratusan ${wPAPres}%`,
         rowSpan: 2,
         styles: {
           halign: 'center',
@@ -393,14 +414,7 @@ function renderStudentPage(
       'NAMA CU',
       'CU DOMINAN',
       'KEHADIRAN',
-      'T1',
-      'T2',
-      'T3',
-      'T4',
-      'T5',
-      'T6',
-      'T7',
-      'T8',
+      ...Array.from({ length: sheetTugasanCols }, (_, i) => `T${i + 1}`),
       { content: 'Jumlah', styles: { fillColor: COLOR_YELLOW } },
       { content: 'Purata', styles: { fillColor: COLOR_YELLOW } },
       { content: 'Peratusan', styles: { fillColor: COLOR_PEACH_SOFT } },
@@ -415,9 +429,9 @@ function renderStudentPage(
   ];
 
   const body: CellInput[][] = computed.rows.map((row, rowIndex) => {
-    const raw = student.cuMarks[row.cuId] ?? createEmptyCUMarks();
+    const raw = student.cuMarks[row.cuId] ?? createEmptyCUMarks(sheetTugasanCols);
     const cuConfig = config.cus[rowIndex];
-    const activeCount = cuConfig ? getActiveTugasanCount(cuConfig) : 8;
+    const activeCount = cuConfig ? getActiveTugasanCount(cuConfig) : sheetTugasanCols;
 
     return [
       String(row.bil),
@@ -428,9 +442,10 @@ function renderStudentPage(
         styles: { fontStyle: row.cuDominan ? 'bold' : 'normal' },
       },
       row.kehadiran !== null ? formatCompactNumber(row.kehadiran, 0) : '',
-      ...raw.tugasan.map((t, idx) =>
-        idx < activeCount && t !== null ? formatCompactNumber(t, 0) : '-',
-      ),
+      ...Array.from({ length: sheetTugasanCols }, (_, idx) => {
+        const t = raw.tugasan[idx] ?? null;
+        return idx < activeCount && t !== null ? formatCompactNumber(t, 0) : '-';
+      }),
       row.tugasanFilledCount > 0 ? formatCompactNumber(row.tugasanJumlah, 1) : '-',
       row.tugasanFilledCount > 0 ? formatCompactNumber(row.tugasanPurata, 1) : '-',
       row.tugasanFilledCount > 0 ? formatScore(row.tugasanPeratusan, 2) : '-',
@@ -471,12 +486,25 @@ function renderStudentPage(
     ];
   });
 
+  const tableBody: CellInput[][] =
+    body.length > 0
+      ? body
+      : [
+          [
+            {
+              content: 'Tiada Unit Kompetensi (CU) direkodkan',
+              colSpan: sheetTugasanCols + 27,
+              styles: { halign: 'center', fontStyle: 'italic' },
+            },
+          ],
+        ];
+
   autoTable(doc, {
     startY: 18,
     margin: { left: MARGIN_X_MM, right: MARGIN_X_MM },
     tableWidth: USABLE_WIDTH_MM,
     head,
-    body,
+    body: tableBody,
     theme: 'grid',
     styles: {
       font: 'helvetica',
@@ -498,7 +526,7 @@ function renderStudentPage(
       lineWidth: 0.2,
       cellPadding: 0.85,
     },
-    columnStyles: getNormalizedColumnStyles(),
+    columnStyles: getNormalizedColumnStyles(sheetTugasanCols),
   });
 
   const mainTableEndY =
@@ -522,8 +550,8 @@ function renderStudentPage(
       ],
       [
         'TAHAP',
-        'PENGETAHUAN 30%',
-        'PRESTASI 70%',
+        `PENGETAHUAN ${wCAPeng}%`,
+        `PRESTASI ${wCAPres}%`,
         {
           content: 'JUMLAH MARKAH (100%) - MySpike',
           styles: { fillColor: COLOR_BLUE },
@@ -620,19 +648,19 @@ function renderStudentPage(
         },
       ],
       [
-        { content: 'PENYELIA (30%)', styles: { halign: 'left', fontStyle: 'bold' } },
+        { content: `PENYELIA (${wLIPenyelia}%)`, styles: { halign: 'left', fontStyle: 'bold' } },
         student.latihanIndustri.penyelia !== null
           ? formatScore(student.latihanIndustri.penyelia, 2)
           : '',
       ],
       [
-        { content: 'BUKU LOG (35%)', styles: { halign: 'left', fontStyle: 'bold' } },
+        { content: `BUKU LOG (${wLIBukuLog}%)`, styles: { halign: 'left', fontStyle: 'bold' } },
         student.latihanIndustri.bukuLog !== null
           ? formatScore(student.latihanIndustri.bukuLog, 2)
           : '',
       ],
       [
-        { content: 'LAPORAN LI (35%)', styles: { halign: 'left', fontStyle: 'bold' } },
+        { content: `LAPORAN LI (${wLILaporan}%)`, styles: { halign: 'left', fontStyle: 'bold' } },
         student.latihanIndustri.laporanLI !== null
           ? formatScore(student.latihanIndustri.laporanLI, 2)
           : '',

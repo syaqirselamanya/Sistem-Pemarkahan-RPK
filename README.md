@@ -5,18 +5,21 @@ Aplikasi web untuk Pegawai Penilai (PP) / Pusat Bertauliah (PB) mengurus markah 
 ## Ciri-Ciri Utama
 
 - **Pengurusan Berbilang Batch (Multi-Batch)** — Wujudkan, tukar, salin struktur program & CU, atau padam batch secara berasingan. Setiap batch menyimpan konfigurasi PB, Program NOSS, senarai CU, senarai pelatih, dan markah tersendiri.
-- **Kemasukan Markah Ikut CU** — Isi markah semua pelatih untuk satu CU dalam satu paparan jadual (Kehadiran manual, Kertas Tugasan `T1–T8`, Ujian Teori/Kuiz/Laporan Tugasan, Ujian Amali, Penilaian Akhir, Core Abilities, dan Latihan Industri).
-- **Tetapan Tugasan Dinamik per CU** — Tambah atau padam bilangan Kertas Tugasan (`1` hingga `8`) secara berasingan untuk setiap CU.
-- **Suntingan Langsung Program & CU** — Nama PB, No. Batch, Nama/Kod Program NOSS, Kod CU, Nama CU, dan tanda CU Dominan boleh disunting terus di paparan Ringkasan Kelas, Kemasukan Ikut CU, Laporan RPK, dan Tetapan.
-- **Pengiraan Automatik Rasmi JPK & MySPIKE** — Mengira purata, wajaran PKK (70%), PA (30%), Peratus Keseluruhan, ruangan biru MySPIKE (100%), Core Abilities (30%/70%), dan Latihan Industri (30%/35%/35%) secara masa nyata.
+- **Pemarkahan Ikut CU** — Isi markah semua pelatih untuk satu CU dalam satu paparan jadual (Kehadiran manual, Kertas Tugasan `T1–TN`, Ujian Teori/Kuiz/Laporan Tugasan, Ujian Amali, Penilaian Akhir, Core Abilities, dan Latihan Industri).
+- **Tetapan Tugasan Dinamik Tanpa Had per CU** — Tambah atau padam bilangan Kertas Tugasan secara bebas (tanpa had) untuk setiap CU dengan lajur jadual dan laporan mengembang secara automatik.
+- **Wajaran Peratusan Markah JPK Boleh Disunting** — Ubah peratusan wajaran markah (Kertas Tugasan, Teori/Kuiz/LT, Ujian Amali, PA Pengetahuan/Prestasi, Core Abilities, dan Latihan Industri) dalam Tetapan mengikut garis panduan semasa JPK.
+- **Suntingan Langsung Program & CU** — Nama PB, No. Batch, Nama/Kod Program NOSS, Kod CU, Nama CU, dan tanda CU Dominan boleh disunting terus di paparan Ringkasan Kelas, Pemarkahan, Laporan RPK, dan Tetapan.
+- **Pengiraan Automatik Rasmi JPK & MySPIKE** — Mengira purata, wajaran PKK, PA, Peratus Keseluruhan, ruangan biru MySPIKE (100%), Core Abilities, dan Latihan Industri secara masa nyata.
 - **Muat Turun PDF A4 Landskap & Cetak Portfolio** — Jana fail PDF A4 Landskap rasmi `JPK/RPK2023/T123` (1 helaian bagi seorang pelatih atau 1 fail pukal untuk seluruh kelas) serta sokongan cetakan terus pelayar.
 - **Eksport / Import Excel Multi-Sheet & Sandaran JSON** — Eksport fail `.xlsx` (1 helaian Ringkasan Kelas + 1 helaian individu setiap pelatih) yang serasi dengan Google Sheets, import fail Excel sedia ada, serta simpan/pulih sandaran penuh `.json`.
 
-## Rumus Pengiraan Rasmi (`JPK/RPK2023/T123`)
+## Rumus Pengiraan Lalai Rasmi (`JPK/RPK2023/T123`)
 
-| Komponen | Wajaran | Rumus |
+Peratusan wajaran lalai di bawah boleh disunting terus dalam **Tetapan & Eksport** sekiranya terdapat pindaan daripada JPK.
+
+| Komponen | Wajaran Lalai | Rumus |
 | :--- | :---: | :--- |
-| **Kertas Tugasan (`T1–T8`)** | 10% | Purata markah tugasan yang diisi × `0.10` |
+| **Kertas Tugasan (`T1–TN`)** | 10% | Purata markah tugasan yang diisi × `0.10` |
 | **Ujian Teori / Kuiz / Laporan Tugasan (`UT`, `KZ`, `LT`)** | 11% | Purata markah teori yang diisi × `0.11` |
 | **Peratusan Pengetahuan (PKK)** | 21% | Tugasan (10%) + Teori (11%) |
 | **MySPIKE Pengetahuan** | 100% | `(Peratusan Pengetahuan 21% ÷ 21) × 100` |
@@ -78,7 +81,7 @@ npm run dev
     ├── types/
     │   └── rpk.ts                    # Definisi jenis TypeScript (Batch, Program, CU, Pelatih)
     ├── data/
-    │   └── seedData.ts               # Data contoh kohort awal (25 pelatih)
+    │   └── seedData.ts               # Konfigurasi permulaan kosong untuk batch baharu
     ├── components/
     │   ├── Sidebar.tsx               # Navigasi sisi & penukar batch aktif
     │   ├── BatchManagerModal.tsx     # Tetingkap wujudkan, tukar, salin & padam batch

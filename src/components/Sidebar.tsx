@@ -31,7 +31,7 @@ const NAV_ITEMS: Array<{
   icon: typeof LayoutGrid;
 }> = [
   { id: 'dashboard', label: 'Ringkasan Kelas', icon: LayoutGrid },
-  { id: 'cu-entry', label: 'Kemasukan Ikut CU', icon: ClipboardEdit },
+  { id: 'cu-entry', label: 'Pemarkahan', icon: ClipboardEdit },
   { id: 'reports', label: 'Laporan RPK', icon: Printer },
   { id: 'students', label: 'Senarai Pelatih', icon: Users },
   { id: 'settings', label: 'Tetapan & Eksport', icon: Settings },
@@ -158,14 +158,21 @@ export function Sidebar({
 
       {/* Active Cohort Context Footer */}
       <div className="p-4 border-t border-slate-200 bg-slate-50/70">
-        <p className="text-xs font-semibold text-slate-900 truncate" title={config.namaPB}>
-          {config.namaPB}
+        <p
+          className={`text-xs font-semibold truncate ${
+            config.namaPB ? 'text-slate-900' : 'text-slate-400 italic'
+          }`}
+          title={config.namaPB || 'Pusat Bertauliah belum ditetapkan'}
+        >
+          {config.namaPB || 'Pusat Bertauliah belum ditetapkan'}
         </p>
         <p
-          className="text-xs text-slate-600 mt-0.5 truncate"
-          title={config.namaProgramNOSS}
+          className={`text-xs mt-0.5 truncate ${
+            config.namaProgramNOSS ? 'text-slate-600' : 'text-slate-400 italic'
+          }`}
+          title={config.namaProgramNOSS || 'Program NOSS belum ditetapkan'}
         >
-          {config.namaProgramNOSS}
+          {config.namaProgramNOSS || 'Program NOSS belum ditetapkan'}
         </p>
         <div className="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600 tabular-nums">
           <span>Batch {config.noBatch}</span>

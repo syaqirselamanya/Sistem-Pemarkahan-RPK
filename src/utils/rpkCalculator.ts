@@ -7,16 +7,102 @@ import type {
   ComputedCoreAbilities,
   ComputedStudentRPK,
   CoreAbilitiesMarks,
+  JPKWeights,
   LatihanIndustriMarks,
   NullableScore,
   ProgramConfig,
   Student,
 } from '../types/rpk';
 
-export function createEmptyCUMarks(): CUMarks {
+export const MIN_TUGASAN = 1;
+export const MIN_SHEET_TUGASAN_COLS = 8;
+
+export const DEFAULT_JPK_WEIGHTS: JPKWeights = {
+  tugasan: 10,
+  teori: 11,
+  amali: 49,
+  paPengetahuan: 9,
+  paPrestasi: 21,
+  caPengetahuan: 30,
+  caPrestasi: 70,
+  liPenyelia: 30,
+  liBukuLog: 35,
+  liLaporan: 35,
+};
+
+function sanitizeWeight(value: unknown, fallback: number): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return roundTo(Math.max(0, Math.min(100, num)), 2);
+}
+
+export function resolveJPKWeights(
+  weights?: Partial<JPKWeights> | null,
+): JPKWeights {
+  return {
+    tugasan: sanitizeWeight(weights?.tugasan, DEFAULT_JPK_WEIGHTS.tugasan),
+    teori: sanitizeWeight(weights?.teori, DEFAULT_JPK_WEIGHTS.teori),
+    amali: sanitizeWeight(weights?.amali, DEFAULT_JPK_WEIGHTS.amali),
+    paPengetahuan: sanitizeWeight(
+      weights?.paPengetahuan,
+      DEFAULT_JPK_WEIGHTS.paPengetahuan,
+    ),
+    paPrestasi: sanitizeWeight(
+      weights?.paPrestasi,
+      DEFAULT_JPK_WEIGHTS.paPrestasi,
+    ),
+    caPengetahuan: sanitizeWeight(
+      weights?.caPengetahuan,
+      DEFAULT_JPK_WEIGHTS.caPengetahuan,
+    ),
+    caPrestasi: sanitizeWeight(
+      weights?.caPrestasi,
+      DEFAULT_JPK_WEIGHTS.caPrestasi,
+    ),
+    liPenyelia: sanitizeWeight(
+      weights?.liPenyelia,
+      DEFAULT_JPK_WEIGHTS.liPenyelia,
+    ),
+    liBukuLog: sanitizeWeight(
+      weights?.liBukuLog,
+      DEFAULT_JPK_WEIGHTS.liBukuLog,
+    ),
+    liLaporan: sanitizeWeight(
+      weights?.liLaporan,
+      DEFAULT_JPK_WEIGHTS.liLaporan,
+    ),
+  };
+}
+
+export interface DerivedWeightTotals {
+  pengetahuan: number;
+  pkk: number;
+  pa: number;
+  totalCU: number;
+  totalCA: number;
+  totalLI: number;
+}
+
+export function getDerivedWeightTotals(
+  weightsInput?: Partial<JPKWeights> | null,
+): DerivedWeightTotals {
+  const w = resolveJPKWeights(weightsInput);
+  const pengetahuan = roundTo(w.tugasan + w.teori, 2);
+  const pkk = roundTo(pengetahuan + w.amali, 2);
+  const pa = roundTo(w.paPengetahuan + w.paPrestasi, 2);
+  const totalCU = roundTo(pkk + pa, 2);
+  const totalCA = roundTo(w.caPengetahuan + w.caPrestasi, 2);
+  const totalLI = roundTo(w.liPenyelia + w.liBukuLog + w.liLaporan, 2);
+  return { pengetahuan, pkk, pa, totalCU, totalCA, totalLI };
+}
+
+export function createEmptyCUMarks(
+  tugasanCount = MIN_SHEET_TUGASAN_COLS,
+): CUMarks {
+  const len = Math.max(MIN_SHEET_TUGASAN_COLS, Math.floor(tugasanCount));
   return {
     kehadiran: null,
-    tugasan: [null, null, null, null, null, null, null, null],
+    tugasan: Array.from({ length: len }, () => null),
     ut: null,
     kz: null,
     lt: null,
@@ -76,24 +162,32 @@ export function formatCompactNumber(value: number, maxDecimals = 2): string {
 }
 
 /**
- * Computes one Competency Unit (CU) row according to official JPK/RPK2023/T123 rules:
- * - Kertas Tugasan (10%): Average of filled T1..T8 scores * 10%
- * - Ujian Teori / Kuiz / Laporan Tugasan (11%): Average of filled UT/KZ/LT scores * 11%
- * - Peratusan Pengetahuan (21%) = Tugasan (10%) + Teori (11%)
- * - Jumlah Peratusan Pengetahuan (100%) - MySPIKE = (Peratusan Pengetahuan 21% / 21) * 100
- * - Prestasi (49%): Ujian Amali * 49%; MySPIKE Prestasi (100%) = Ujian Amali
- * - Peratusan PKK (70%) = Peratusan Pengetahuan (21%) + Peratusan Prestasi (49%)
- * - PA Pengetahuan (9%) = PA Pengetahuan (100%) * 9%
- * - PA Prestasi (21%) = PA Prestasi (100%) * 21%
- * - Peratusan PA (30%) = PA Pengetahuan (9%) + PA Prestasi (21%)
- * - Peratus Keseluruhan = Peratusan PKK (70%) + Peratusan PA (30%)
+ * Computes one Competency Unit (CU) row according to JPK/RPK2023/T123 rules
+ * using the configured JPK percentage weights (defaults: 10/11/49/9/21):
+ * - Kertas Tugasan (w.tugasan%): Average of filled T1..TN scores * (w.tugasan / 100)
+ * - Ujian Teori / Kuiz / Laporan Tugasan (w.teori%): Average of filled UT/KZ/LT scores * (w.teori / 100)
+ * - Peratusan Pengetahuan = Tugasan + Teori
+ * - Jumlah Peratusan Pengetahuan (100%) - MySPIKE = (Peratusan Pengetahuan / (w.tugasan + w.teori)) * 100
+ * - Prestasi (w.amali%): Ujian Amali * (w.amali / 100); MySPIKE Prestasi (100%) = Ujian Amali
+ * - Peratusan PKK = Peratusan Pengetahuan + Peratusan Prestasi
+ * - PA Pengetahuan (w.paPengetahuan%) = PA Pengetahuan (100%) * (w.paPengetahuan / 100)
+ * - PA Prestasi (w.paPrestasi%) = PA Prestasi (100%) * (w.paPrestasi / 100)
+ * - Peratusan PA = PA Pengetahuan + PA Prestasi
+ * - Peratus Keseluruhan = Peratusan PKK + Peratusan PA
  */
-export const MIN_TUGASAN = 1;
-export const MAX_TUGASAN = 8;
-
 export function getActiveTugasanCount(cu: Pick<CUConfig, 'tugasanCount'>): number {
   const count = Number.isFinite(cu.tugasanCount) ? Math.floor(cu.tugasanCount) : 5;
-  return Math.max(MIN_TUGASAN, Math.min(MAX_TUGASAN, count));
+  return Math.max(MIN_TUGASAN, count);
+}
+
+export function getSheetTugasanColumnCount(
+  cus: Array<Pick<CUConfig, 'tugasanCount'>>,
+): number {
+  const maxActive = cus.reduce(
+    (max, cu) => Math.max(max, getActiveTugasanCount(cu)),
+    MIN_SHEET_TUGASAN_COLS,
+  );
+  return Math.max(MIN_SHEET_TUGASAN_COLS, maxActive);
 }
 
 export function computeCURow(
@@ -101,9 +195,12 @@ export function computeCURow(
   bil: number,
   marksInput: CUMarks | undefined,
   passThreshold = 60,
+  weightsInput?: Partial<JPKWeights> | null,
 ): ComputedCURow {
   const marks = marksInput ?? createEmptyCUMarks();
   const activeCount = getActiveTugasanCount(cu);
+  const weights = resolveJPKWeights(weightsInput);
+  const pengetahuanWeight = weights.tugasan + weights.teori;
 
   const filledTugasan = marks.tugasan
     .slice(0, activeCount)
@@ -111,7 +208,7 @@ export function computeCURow(
   const tugasanFilledCount = filledTugasan.length;
   const tugasanJumlah = filledTugasan.reduce((sum, score) => sum + score, 0);
   const tugasanPurata = tugasanFilledCount > 0 ? tugasanJumlah / tugasanFilledCount : 0;
-  const tugasanPeratusan = tugasanPurata * 0.1;
+  const tugasanPeratusan = tugasanPurata * (weights.tugasan / 100);
 
   const teoriInputs = [marks.ut, marks.kz, marks.lt].filter(
     (score): score is number => score !== null && Number.isFinite(score),
@@ -119,24 +216,26 @@ export function computeCURow(
   const teoriFilledCount = teoriInputs.length;
   const teoriJumlah = teoriInputs.reduce((sum, score) => sum + score, 0);
   const teoriPurata = teoriFilledCount > 0 ? teoriJumlah / teoriFilledCount : 0;
-  const teoriPeratusan = teoriPurata * 0.11;
+  const teoriPeratusan = teoriPurata * (weights.teori / 100);
 
   const peratusanPengetahuan21 = tugasanPeratusan + teoriPeratusan;
   const mySpikePengetahuan100 =
-    peratusanPengetahuan21 > 0 ? (peratusanPengetahuan21 / 21) * 100 : 0;
+    pengetahuanWeight > 0 && peratusanPengetahuan21 > 0
+      ? (peratusanPengetahuan21 / pengetahuanWeight) * 100
+      : 0;
 
   const ujianAmaliVal = marks.ujianAmali ?? 0;
   const prestasiJumlahMarkah = ujianAmaliVal;
   const mySpikePrestasi100 = ujianAmaliVal;
-  const peratusanPrestasi49 = ujianAmaliVal * 0.49;
+  const peratusanPrestasi49 = ujianAmaliVal * (weights.amali / 100);
 
   const peratusanPKK70 = peratusanPengetahuan21 + peratusanPrestasi49;
 
   const paPengetahuanVal = marks.paPengetahuan ?? 0;
-  const peratusanPA9 = paPengetahuanVal * 0.09;
+  const peratusanPA9 = paPengetahuanVal * (weights.paPengetahuan / 100);
 
   const paPrestasiVal = marks.paPrestasi ?? 0;
-  const peratusanPA21 = paPrestasiVal * 0.21;
+  const peratusanPA21 = paPrestasiVal * (weights.paPrestasi / 100);
 
   const peratusanPA30 = peratusanPA9 + peratusanPA21;
   const peratusKeseluruhan = peratusanPKK70 + peratusanPA30;
@@ -201,12 +300,19 @@ export function computeCURow(
   };
 }
 
-export function computeCoreAbilities(ca: CoreAbilitiesMarks): ComputedCoreAbilities {
+export function computeCoreAbilities(
+  ca: CoreAbilitiesMarks,
+  weightsInput?: Partial<JPKWeights> | null,
+): ComputedCoreAbilities {
+  const weights = resolveJPKWeights(weightsInput);
   const calc = (pengetahuan: NullableScore, prestasi: NullableScore): number => {
     if (pengetahuan === null && prestasi === null) return 0;
     const p = pengetahuan ?? 0;
     const pr = prestasi ?? 0;
-    return roundTo(p * 0.3 + pr * 0.7, 2);
+    return roundTo(
+      p * (weights.caPengetahuan / 100) + pr * (weights.caPrestasi / 100),
+      2,
+    );
   };
 
   return {
@@ -216,25 +322,44 @@ export function computeCoreAbilities(ca: CoreAbilitiesMarks): ComputedCoreAbilit
   };
 }
 
-export function computeLatihanIndustri(li: LatihanIndustriMarks): number {
+export function computeLatihanIndustri(
+  li: LatihanIndustriMarks,
+  weightsInput?: Partial<JPKWeights> | null,
+): number {
   if (li.penyelia === null && li.bukuLog === null && li.laporanLI === null) {
     return 0;
   }
+  const weights = resolveJPKWeights(weightsInput);
   const penyelia = li.penyelia ?? 0;
   const bukuLog = li.bukuLog ?? 0;
   const laporanLI = li.laporanLI ?? 0;
-  return roundTo(penyelia * 0.3 + bukuLog * 0.35 + laporanLI * 0.35, 2);
+  return roundTo(
+    penyelia * (weights.liPenyelia / 100) +
+      bukuLog * (weights.liBukuLog / 100) +
+      laporanLI * (weights.liLaporan / 100),
+    2,
+  );
 }
 
 export function computeStudentRPK(
   student: Student,
   config: ProgramConfig,
 ): ComputedStudentRPK {
+  const weights = resolveJPKWeights(config.weights);
   const rows = config.cus.map((cu, index) =>
-    computeCURow(cu, index + 1, student.cuMarks[cu.id], config.passThreshold),
+    computeCURow(
+      cu,
+      index + 1,
+      student.cuMarks[cu.id],
+      config.passThreshold,
+      weights,
+    ),
   );
-  const coreAbilities = computeCoreAbilities(student.coreAbilities);
-  const latihanIndustriJumlah = computeLatihanIndustri(student.latihanIndustri);
+  const coreAbilities = computeCoreAbilities(student.coreAbilities, weights);
+  const latihanIndustriJumlah = computeLatihanIndustri(
+    student.latihanIndustri,
+    weights,
+  );
 
   const completedRows = rows.filter((row) => row.isComplete);
   const passedRows = rows.filter((row) => row.status === 'terampil');
@@ -364,7 +489,7 @@ export function validateStudentForm(nama: string, noKP: string): {
     errors.nama = 'Sila masukkan nama penuh pelatih (sekurang-kurangnya 3 aksara).';
   }
   if (!/^[0-9-]{6,14}$/.test(trimmedIC)) {
-    errors.noKP = 'No. Kad Pengenalan mesti mengandungi 6–14 digit (contoh: 070722060296).';
+    errors.noKP = 'No. Kad Pengenalan mesti mengandungi 6–14 digit (contoh: 070101010001).';
   }
 
   return {
@@ -376,17 +501,32 @@ export function validateStudentForm(nama: string, noKP: string): {
 export function addTugasanToCU(state: AppState, cuId: string): AppState {
   const targetCU = state.config.cus.find((c) => c.id === cuId);
   if (!targetCU) return state;
-  const currentCount = getActiveTugasanCount(targetCU);
-  if (currentCount >= MAX_TUGASAN) return state;
+  const nextCount = getActiveTugasanCount(targetCU) + 1;
 
   return {
-    ...state,
     config: {
       ...state.config,
       cus: state.config.cus.map((cu) =>
-        cu.id === cuId ? { ...cu, tugasanCount: currentCount + 1 } : cu,
+        cu.id === cuId ? { ...cu, tugasanCount: nextCount } : cu,
       ),
     },
+    students: state.students.map((student) => {
+      const existing = student.cuMarks[cuId] ?? createEmptyCUMarks(nextCount);
+      const nextTugasan: NullableScore[] = [...existing.tugasan];
+      while (nextTugasan.length < nextCount) {
+        nextTugasan.push(null);
+      }
+      return {
+        ...student,
+        cuMarks: {
+          ...student.cuMarks,
+          [cuId]: {
+            ...existing,
+            tugasan: nextTugasan,
+          },
+        },
+      };
+    }),
   };
 }
 
@@ -401,18 +541,24 @@ export function removeTugasanFromCU(
   if (currentCount <= MIN_TUGASAN) return state;
   if (tugasanIndex < 0 || tugasanIndex >= currentCount) return state;
 
+  const nextCount = currentCount - 1;
+
   return {
     config: {
       ...state.config,
       cus: state.config.cus.map((cu) =>
-        cu.id === cuId ? { ...cu, tugasanCount: currentCount - 1 } : cu,
+        cu.id === cuId ? { ...cu, tugasanCount: nextCount } : cu,
       ),
     },
     students: state.students.map((student) => {
-      const existing = student.cuMarks[cuId] ?? createEmptyCUMarks();
+      const existing = student.cuMarks[cuId] ?? createEmptyCUMarks(nextCount);
       const nextTugasan: NullableScore[] = [...existing.tugasan];
+      while (nextTugasan.length < currentCount) {
+        nextTugasan.push(null);
+      }
       nextTugasan.splice(tugasanIndex, 1);
-      while (nextTugasan.length < MAX_TUGASAN) {
+      const minLen = Math.max(MIN_SHEET_TUGASAN_COLS, nextCount);
+      while (nextTugasan.length < minLen) {
         nextTugasan.push(null);
       }
       return {
@@ -421,7 +567,7 @@ export function removeTugasanFromCU(
           ...student.cuMarks,
           [cuId]: {
             ...existing,
-            tugasan: nextTugasan.slice(0, MAX_TUGASAN) as CUMarks['tugasan'],
+            tugasan: nextTugasan,
           },
         },
       };

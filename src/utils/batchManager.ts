@@ -6,32 +6,23 @@ import type {
   Student,
   WorkspaceState,
 } from '../types/rpk';
-import { getActiveTugasanCount } from './rpkCalculator';
+import { getActiveTugasanCount, resolveJPKWeights } from './rpkCalculator';
 
 export function normalizeAppState(raw: AppState): AppState {
-  const defaultCounts = [5, 5, 6, 4, 8];
-  const cus: CUConfig[] =
-    Array.isArray(raw.config?.cus) && raw.config.cus.length > 0
-      ? raw.config.cus.map((cu, idx) => ({
-          ...cu,
-          tugasanCount:
-            typeof cu.tugasanCount === 'number'
-              ? getActiveTugasanCount(cu)
-              : (defaultCounts[idx] ?? 5),
-        }))
-      : [
-          {
-            id: 'cu1',
-            kodCU: 'CU1',
-            namaCU: 'Unit Kompetensi 1',
-            cuDominan: false,
-            tugasanCount: 5,
-          },
-        ];
+  const cus: CUConfig[] = Array.isArray(raw.config?.cus)
+    ? raw.config.cus.map((cu) => ({
+        ...cu,
+        tugasanCount:
+          typeof cu.tugasanCount === 'number'
+            ? getActiveTugasanCount(cu)
+            : 5,
+      }))
+    : [];
 
   return {
     config: {
       ...raw.config,
+      weights: resolveJPKWeights(raw.config?.weights),
       cus,
     },
     students: Array.isArray(raw.students) ? raw.students : [],
@@ -202,18 +193,11 @@ export function createBatchRecord(options: CreateBatchOptions): BatchRecord {
         ...cu,
         tugasanCount: getActiveTugasanCount(cu),
       }))
-    : [
-        {
-          id: 'cu1',
-          kodCU: 'CU1',
-          namaCU: 'Unit Kompetensi 1',
-          cuDominan: false,
-          tugasanCount: 5,
-        },
-      ];
+    : [];
 
   const nextConfig: ProgramConfig = {
     ...options.templateConfig,
+    weights: resolveJPKWeights(options.templateConfig.weights),
     noBatch: options.noBatch.trim(),
     namaPB: options.namaPB.trim(),
     namaProgramNOSS: options.namaProgramNOSS.trim(),

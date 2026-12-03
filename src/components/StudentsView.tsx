@@ -189,7 +189,7 @@ export function StudentsView({
                 type="text"
                 value={newNama}
                 onChange={(e) => setNewNama(e.target.value)}
-                placeholder="Contoh: Nurul Ain Binti Mohd Salleh"
+                placeholder="Contoh: Ahmad Bin Ali"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
               {formErrors.nama && (
@@ -207,7 +207,7 @@ export function StudentsView({
                 type="text"
                 value={newNoKP}
                 onChange={(e) => setNewNoKP(e.target.value)}
-                placeholder="Contoh: 070815060322"
+                placeholder="Contoh: 070101010001"
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
               {formErrors.noKP && (
@@ -267,7 +267,7 @@ export function StudentsView({
               rows={7}
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
-              placeholder={`Damia Insyirah Binti Abdullah, 070722060296\nMohd Adli Bin Khairuddin, 060418101425`}
+              placeholder={`Ahmad Bin Ali, 070101010001\nSiti Binti Abu, 070202020002`}
               aria-label="Senarai nama dan nombor kad pengenalan pelatih"
               className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
             />
@@ -330,7 +330,38 @@ export function StudentsView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((item, idx) => {
+              {filtered.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="py-10 px-4 text-center text-sm text-slate-500"
+                  >
+                    {state.students.length === 0 ? (
+                      <div className="space-y-3">
+                        <p>
+                          Belum ada pelatih dalam Batch {state.config.noBatch}. Klik{' '}
+                          <strong className="text-slate-700">Tambah Pelatih</strong> atau{' '}
+                          <strong className="text-slate-700">Tampal Pukal</strong> untuk mula mendaftar pelatih.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddForm(true);
+                            setFormErrors({});
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
+                        >
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          Tambah Pelatih Pertama
+                        </button>
+                      </div>
+                    ) : (
+                      'Tiada pelatih sepadan dengan carian semasa.'
+                    )}
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((item, idx) => {
                 const isEditing = editingId === item.student.id;
                 const isConfirmDelete = confirmDeleteId === item.student.id;
 
@@ -452,7 +483,7 @@ export function StudentsView({
                     </td>
                   </tr>
                 );
-              })}
+              }))}
             </tbody>
           </table>
         </div>

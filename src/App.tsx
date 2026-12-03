@@ -42,12 +42,11 @@ import {
   removeTugasanFromCU,
 } from './utils/rpkCalculator';
 
-const WORKSPACE_STORAGE_KEY = 'erpk_jpk_workspace_v3';
-const LEGACY_STORAGE_KEY = 'erpk_jpk_state_v2';
+const WORKSPACE_STORAGE_KEY = 'erpk_jpk_workspace_v4';
 
 const TAB_LABELS: Record<ActiveTab, string> = {
   dashboard: 'Ringkasan Kelas',
-  'cu-entry': 'Kemasukan Ikut CU',
+  'cu-entry': 'Pemarkahan',
   reports: 'Laporan RPK',
   students: 'Senarai Pelatih',
   settings: 'Tetapan & Eksport',
@@ -60,15 +59,8 @@ function loadInitialWorkspace(): WorkspaceState {
       const normalized = normalizeWorkspaceState(JSON.parse(rawWorkspace));
       if (normalized) return normalized;
     }
-
-    // Seamless migration from single-batch v2 storage
-    const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (rawLegacy) {
-      const migrated = normalizeWorkspaceState(JSON.parse(rawLegacy));
-      if (migrated) return migrated;
-    }
   } catch {
-    // Fallback to deterministic seed workspace
+    // Fallback to clean empty workspace
   }
   return createWorkspaceFromSeed(createSeedState());
 }
@@ -84,7 +76,7 @@ export default function App() {
   const state: AppState = activeBatch;
 
   const [selectedCUId, setSelectedCUId] = useState<string>(
-    () => activeBatch.config.cus[0]?.id ?? 'cu1',
+    () => activeBatch.config.cus[0]?.id ?? '',
   );
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
     () => activeBatch.students[0]?.id ?? '',
@@ -101,15 +93,16 @@ export default function App() {
     }
   }, [workspace]);
 
-  // Keep selected CU valid when switching batches or removing CUs
+  // Keep selected CU valid when switching batches or adding/removing CUs
   useEffect(() => {
     const isSpecial =
       selectedCUId === 'core-abilities' || selectedCUId === 'latihan-industri';
-    if (
-      !isSpecial &&
-      state.config.cus.length > 0 &&
-      !state.config.cus.some((c) => c.id === selectedCUId)
-    ) {
+    if (isSpecial) return;
+    if (state.config.cus.length === 0) {
+      if (selectedCUId !== '') setSelectedCUId('');
+      return;
+    }
+    if (!state.config.cus.some((c) => c.id === selectedCUId)) {
       setSelectedCUId(state.config.cus[0].id);
     }
   }, [state.config.cus, selectedCUId]);
@@ -149,21 +142,17 @@ export default function App() {
     namaPB: string;
     namaProgramNOSS: string;
     copyCUs: boolean;
-    includeSeedStudents: boolean;
   }) => {
-    const seedStudents = payload.includeSeedStudents
-      ? createSeedState().students
-      : [];
     const newBatch = createBatchRecord({
       noBatch: payload.noBatch,
       namaPB: payload.namaPB,
       namaProgramNOSS: payload.namaProgramNOSS,
       templateConfig: activeBatch.config,
       copyCUs: payload.copyCUs,
-      initialStudents: seedStudents,
+      initialStudents: [],
     });
     setWorkspace((prev) => addBatchToWorkspace(prev, newBatch));
-    setSelectedCUId(newBatch.config.cus[0]?.id ?? 'cu1');
+    setSelectedCUId(newBatch.config.cus[0]?.id ?? '');
     setSelectedStudentId(newBatch.students[0]?.id ?? '');
     setActiveTab('dashboard');
   };
@@ -236,7 +225,7 @@ export default function App() {
   const handleAddStudent = (nama: string, noKP: string) => {
     const cuMarks: Record<string, CUMarks> = {};
     state.config.cus.forEach((cu) => {
-      cuMarks[cu.id] = createEmptyCUMarks();
+      cuMarks[cu.id] = createEmptyCUMarks(cu.tugasanCount);
     });
     const nextStudent: Student = {
       id: `pelatih-${Date.now()}`,
@@ -258,7 +247,7 @@ export default function App() {
     const added: Student[] = entries.map((entry, idx) => {
       const cuMarks: Record<string, CUMarks> = {};
       state.config.cus.forEach((cu) => {
-        cuMarks[cu.id] = createEmptyCUMarks();
+        cuMarks[cu.id] = createEmptyCUMarks(cu.tugasanCount);
       });
       return {
         id: `pelatih-bulk-${Date.now()}-${idx}`,
@@ -416,6 +405,7 @@ export default function App() {
                 onOpenCUEntry={handleOpenCUEntry}
                 onOpenStudentReport={handleOpenStudentReport}
                 onOpenStudents={() => setActiveTab('students')}
+                onOpenSettings={() => setActiveTab('settings')}
                 onPrintAll={() => {
                   setPrintScope('all');
                   setActiveTab('reports');
@@ -437,6 +427,7 @@ export default function App() {
                 onRemoveTugasan={handleRemoveTugasan}
                 onOpenStudentReport={handleOpenStudentReport}
                 onOpenStudents={() => setActiveTab('students')}
+                onOpenSettings={() => setActiveTab('settings')}
               />
             )}
 
@@ -473,7 +464,7 @@ export default function App() {
                   setActiveBatchState(() => normalizeAppState(next))
                 }
                 onReplaceWorkspace={(nextWs) => setWorkspace(nextWs)}
-                onResetDemoData={() =>
+                onResetWorkspace={() =>
                   setWorkspace(createWorkspaceFromSeed(createSeedState()))
                 }
                 onAddTugasan={handleAddTugasan}

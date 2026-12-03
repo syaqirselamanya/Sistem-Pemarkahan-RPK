@@ -8,11 +8,25 @@ export interface CUConfig {
   tugasanCount: number;
 }
 
+export interface JPKWeights {
+  tugasan: number;
+  teori: number;
+  amali: number;
+  paPengetahuan: number;
+  paPrestasi: number;
+  caPengetahuan: number;
+  caPrestasi: number;
+  liPenyelia: number;
+  liBukuLog: number;
+  liLaporan: number;
+}
+
 export interface ProgramConfig {
   namaPB: string;
   noBatch: string;
   namaProgramNOSS: string;
   passThreshold: number;
+  weights?: JPKWeights;
   namaPP: string;
   tarikhPP: string;
   namaPPD: string;
@@ -25,16 +39,7 @@ export interface ProgramConfig {
 
 export interface CUMarks {
   kehadiran: NullableScore;
-  tugasan: [
-    NullableScore,
-    NullableScore,
-    NullableScore,
-    NullableScore,
-    NullableScore,
-    NullableScore,
-    NullableScore,
-    NullableScore,
-  ];
+  tugasan: NullableScore[];
   ut: NullableScore;
   kz: NullableScore;
   lt: NullableScore;

@@ -17,8 +17,8 @@ import type { AppState, CUConfig, CUMarks } from '../types/rpk';
 
 const cu1: CUConfig = {
   id: 'cu1',
-  kodCU: 'J582-001-3:2019-CU1',
-  namaCU: 'Operasi Asas Sistem Dron',
+  kodCU: 'ABC-001-3:2024-CU1',
+  namaCU: 'Unit Kompetensi 1',
   cuDominan: false,
   tugasanCount: 8,
 };
@@ -102,8 +102,8 @@ test('matches official JPK PDF Row 2 and Row 5 calculations exactly', () => {
   assert.equal(res5.peratusKeseluruhan, 78.37);
 });
 
-test('matches Damia Insyirah Google Sheet screenshot row 1 tugasan and kuiz', () => {
-  const damiaCU1: CUMarks = {
+test('matches row 1 tugasan and kuiz weighted calculation', () => {
+  const sampleCU1: CUMarks = {
     kehadiran: 100,
     tugasan: [80, 60, 80, 70, 69, null, null, null],
     ut: null,
@@ -113,7 +113,7 @@ test('matches Damia Insyirah Google Sheet screenshot row 1 tugasan and kuiz', ()
     paPengetahuan: 78,
     paPrestasi: 88,
   };
-  const res = computeCURow(cu1, 1, damiaCU1, 60);
+  const res = computeCURow(cu1, 1, sampleCU1, 60);
   assert.equal(res.tugasanJumlah, 359);
   assert.equal(res.tugasanPurata, 71.8);
   assert.equal(res.tugasanPeratusan, 7.18);
@@ -166,16 +166,16 @@ test('validates student inputs, score clamping, and Excel sheet name limits', ()
   assert.equal(parseScoreInput('84.5'), 84.5);
 
   assert.equal(validateStudentForm('', '').valid, false);
-  assert.equal(validateStudentForm('Damia Insyirah', '070722060296').valid, true);
+  assert.equal(validateStudentForm('Ahmad Bin Ali', '070101010001').valid, true);
 
-  const longName = 'Muhammad Darius Afiq Bin Muhammad Saiful Nizam';
+  const longName = 'Pelatih Dengan Nama Yang Sangat Panjang Melebihi Had Helaian';
   assert.equal(sanitizeSheetName(longName, 1).length, 31);
 });
 
 test('adds and removes tugasan per CU while shifting student scores cleanly', () => {
   const cuA: CUConfig = {
     id: 'cu1',
-    kodCU: 'J582-001-3:2019-CU1',
+    kodCU: 'ABC-001-3:2024-CU1',
     namaCU: 'CU 1',
     cuDominan: false,
     tugasanCount: 4,
@@ -241,3 +241,148 @@ test('adds and removes tugasan per CU while shifting student scores cleanly', ()
   assert.equal(row.tugasanJumlah, 230);
   assert.equal(row.status, 'terampil');
 });
+
+test('supports unlimited tugasan beyond T8 and expands sheet column count dynamically', () => {
+  const cuUnlimited: CUConfig = {
+    id: 'cu1',
+    kodCU: 'ABC-001-3:2024-CU1',
+    namaCU: 'CU Unlimited',
+    cuDominan: false,
+    tugasanCount: 8,
+  };
+  let state: AppState = {
+    config: {
+      namaPB: 'PB',
+      noBatch: '1',
+      namaProgramNOSS: 'NOSS',
+      passThreshold: 60,
+      namaPP: '',
+      tarikhPP: '',
+      namaPPD: '',
+      tarikhPPD: '',
+      namaPPL: '',
+      tarikhPPL: '',
+      tarikhKemaskini: '19 OKTOBER 2023',
+      cus: [cuUnlimited],
+    },
+    students: [
+      {
+        id: 's1',
+        nama: 'Pelatih 1',
+        noKP: '070722060296',
+        cuMarks: {
+          cu1: {
+            ...createEmptyCUMarks(8),
+            tugasan: [80, 80, 80, 80, 80, 80, 80, 80],
+            ut: 80,
+            ujianAmali: 80,
+            paPengetahuan: 80,
+            paPrestasi: 80,
+          },
+        },
+        coreAbilities: createEmptyCoreAbilities(),
+        latihanIndustri: createEmptyLatihanIndustri(),
+      },
+    ],
+  };
+
+  // Add 4 more tugasan: 8 -> 12
+  for (let i = 0; i < 4; i++) {
+    state = addTugasanToCU(state, 'cu1');
+  }
+  assert.equal(state.config.cus[0].tugasanCount, 12);
+  assert.equal(state.students[0].cuMarks.cu1.tugasan.length, 12);
+
+  // Fill T9..T12 with 100
+  state.students[0].cuMarks.cu1.tugasan[8] = 100;
+  state.students[0].cuMarks.cu1.tugasan[9] = 100;
+  state.students[0].cuMarks.cu1.tugasan[10] = 100;
+  state.students[0].cuMarks.cu1.tugasan[11] = 100;
+
+  const row = computeCURow(
+    state.config.cus[0],
+    1,
+    state.students[0].cuMarks.cu1,
+    60,
+  );
+  // 8 * 80 + 4 * 100 = 1040, avg = 86.67, 10% = 8.67
+  assert.equal(row.tugasanFilledCount, 12);
+  assert.equal(row.tugasanJumlah, 1040);
+  assert.equal(row.tugasanPurata, 86.67);
+  assert.equal(row.tugasanPeratusan, 8.67);
+
+  // Removing T10 (index 9) shrinks count to 11 cleanly without clamping to 8
+  const afterRemove = removeTugasanFromCU(state, 'cu1', 9);
+  assert.equal(afterRemove.config.cus[0].tugasanCount, 11);
+  assert.equal(afterRemove.students[0].cuMarks.cu1.tugasan.length, 11);
+});
+
+test('recalculates CU, Core Abilities, and Latihan Industri using custom JPK weights', () => {
+  const customWeights = {
+    tugasan: 15,
+    teori: 15,
+    amali: 40,
+    paPengetahuan: 10,
+    paPrestasi: 20,
+    caPengetahuan: 40,
+    caPrestasi: 60,
+    liPenyelia: 20,
+    liBukuLog: 40,
+    liLaporan: 40,
+  };
+  const marks: CUMarks = {
+    kehadiran: 100,
+    tugasan: [80, 80, null, null, null, null, null, null],
+    ut: 90,
+    kz: null,
+    lt: null,
+    ujianAmali: 85,
+    paPengetahuan: 70,
+    paPrestasi: 95,
+  };
+
+  const res = computeCURow(cu1, 1, marks, 60, customWeights);
+  // tugasan: 80 * 15% = 12
+  // teori: 90 * 15% = 13.5
+  // pengetahuan (30%): 25.5 -> MySPIKE = (25.5 / 30) * 100 = 85
+  // amali (40%): 85 * 40% = 34
+  // PKK (70%): 25.5 + 34 = 59.5
+  // PA peng (10%): 70 * 10% = 7
+  // PA pres (20%): 95 * 20% = 19
+  // PA (30%): 26
+  // Overall: 59.5 + 26 = 85.5
+  assert.equal(res.tugasanPeratusan, 12);
+  assert.equal(res.teoriPeratusan, 13.5);
+  assert.equal(res.peratusanPengetahuan21, 25.5);
+  assert.equal(res.mySpikePengetahuan100, 85);
+  assert.equal(res.peratusanPrestasi49, 34);
+  assert.equal(res.peratusanPKK70, 59.5);
+  assert.equal(res.peratusanPA9, 7);
+  assert.equal(res.peratusanPA21, 19);
+  assert.equal(res.peratusanPA30, 26);
+  assert.equal(res.peratusKeseluruhan, 85.5);
+
+  const ca = computeCoreAbilities(
+    {
+      tahap1: { pengetahuan: 80, prestasi: 90 },
+      tahap2: { pengetahuan: null, prestasi: null },
+      tahap3: { pengetahuan: null, prestasi: null },
+    },
+    customWeights,
+  );
+  // 80 * 40% + 90 * 60% = 32 + 54 = 86
+  assert.equal(ca.tahap1Jumlah, 86);
+
+  const li = computeLatihanIndustri(
+    {
+      kehadiranMelebihi80: 'YA',
+      penyelia: 80,
+      bukuLog: 90,
+      laporanLI: 100,
+    },
+    customWeights,
+  );
+  // 80 * 20% + 90 * 40% + 100 * 40% = 16 + 36 + 40 = 92
+  assert.equal(li, 92);
+});
+

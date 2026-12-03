@@ -18,7 +18,6 @@ interface BatchManagerModalProps {
     namaPB: string;
     namaProgramNOSS: string;
     copyCUs: boolean;
-    includeSeedStudents: boolean;
   }) => void;
   onDuplicateBatch: (sourceBatchId: string) => void;
   onDeleteBatch: (batchId: string) => void;
@@ -41,7 +40,6 @@ export function BatchManagerModal({
   const [namaPB, setNamaPB] = useState('');
   const [namaProgramNOSS, setNamaProgramNOSS] = useState('');
   const [copyCUs, setCopyCUs] = useState(true);
-  const [includeSeedStudents, setIncludeSeedStudents] = useState(false);
   const [errors, setErrors] = useState<{
     noBatch?: string;
     namaPB?: string;
@@ -55,8 +53,7 @@ export function BatchManagerModal({
       setNoBatch(suggestNextBatchNumber(batches));
       setNamaPB(activeBatch.config.namaPB);
       setNamaProgramNOSS(activeBatch.config.namaProgramNOSS);
-      setCopyCUs(true);
-      setIncludeSeedStudents(false);
+      setCopyCUs(activeBatch.config.cus.length > 0);
       setErrors({});
       setConfirmDeleteId(null);
     }
@@ -89,7 +86,6 @@ export function BatchManagerModal({
       namaPB: namaPB.trim(),
       namaProgramNOSS: namaProgramNOSS.trim(),
       copyCUs,
-      includeSeedStudents,
     });
     onClose();
   };
@@ -189,6 +185,7 @@ export function BatchManagerModal({
                       setErrors((prev) => ({ ...prev, namaPB: undefined }));
                     }
                   }}
+                  placeholder="Contoh: Pusat Bertauliah Anda"
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
                 {errors.namaPB && (
@@ -216,6 +213,7 @@ export function BatchManagerModal({
                       }));
                     }
                   }}
+                  placeholder="Contoh: NAMA PROGRAM (KOD NOSS)"
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
                 {errors.namaProgramNOSS && (
@@ -226,31 +224,21 @@ export function BatchManagerModal({
               </div>
             </div>
 
-            <div className="space-y-2 pt-1">
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={copyCUs}
-                  onChange={(e) => setCopyCUs(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                />
-                <span>
-                  Salin senarai CU ({activeBatch?.config.cus.length ?? 0} CU) &amp; bilangan tugasan daripada Batch {activeBatch?.config.noBatch}
-                </span>
-              </label>
-
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeSeedStudents}
-                  onChange={(e) => setIncludeSeedStudents(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                />
-                <span>
-                  Isi 25 pelatih contoh (biarkan tidak ditanda untuk mula dengan senarai pelatih kosong)
-                </span>
-              </label>
-            </div>
+            {activeBatch && activeBatch.config.cus.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={copyCUs}
+                    onChange={(e) => setCopyCUs(e.target.checked)}
+                    className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                  />
+                  <span>
+                    Salin senarai CU ({activeBatch.config.cus.length} CU) &amp; bilangan tugasan daripada Batch {activeBatch.config.noBatch}
+                  </span>
+                </label>
+              </div>
+            )}
 
             <div className="pt-1 flex justify-end">
               <button
@@ -292,10 +280,18 @@ export function BatchManagerModal({
                         )}
                       </div>
                       <p
-                        className="text-xs text-slate-700 truncate mt-0.5"
-                        title={batch.config.namaProgramNOSS}
+                        className={`text-xs truncate mt-0.5 ${
+                          batch.config.namaProgramNOSS
+                            ? 'text-slate-700'
+                            : 'text-slate-400 italic'
+                        }`}
+                        title={
+                          batch.config.namaProgramNOSS ||
+                          'Program NOSS belum ditetapkan'
+                        }
                       >
-                        {batch.config.namaProgramNOSS}
+                        {batch.config.namaProgramNOSS ||
+                          'Program NOSS belum ditetapkan'}
                       </p>
                       <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
                         {stats.totalStudents} pelatih · {batch.config.cus.length} CU · {stats.terampilCount} Terampil

@@ -9,15 +9,17 @@ import type {
   NullableScore,
 } from '../types/rpk';
 import {
-  MAX_TUGASAN,
   MIN_TUGASAN,
   computeCURow,
   computeCoreAbilities,
   computeLatihanIndustri,
   createEmptyCUMarks,
+  formatCompactNumber,
   formatScore,
   getActiveTugasanCount,
+  getDerivedWeightTotals,
   parseScoreInput,
+  resolveJPKWeights,
 } from '../utils/rpkCalculator';
 
 interface BatchCUEntryViewProps {
@@ -32,6 +34,7 @@ interface BatchCUEntryViewProps {
   onRemoveTugasan: (cuId: string, tugasanIndex: number) => void;
   onOpenStudentReport: (studentId: string) => void;
   onOpenStudents: () => void;
+  onOpenSettings: () => void;
 }
 
 type ColumnFocus = 'all' | 'pkk' | 'pa';
@@ -81,6 +84,7 @@ export function BatchCUEntryView({
   onRemoveTugasan,
   onOpenStudentReport,
   onOpenStudents,
+  onOpenSettings,
 }: BatchCUEntryViewProps) {
   const [columnFocus, setColumnFocus] = useState<ColumnFocus>('all');
   const [search, setSearch] = useState('');
@@ -104,6 +108,15 @@ export function BatchCUEntryView({
     );
   }, [state.students, search]);
 
+  const weights = useMemo(
+    () => resolveJPKWeights(state.config.weights),
+    [state.config.weights],
+  );
+  const weightTotals = useMemo(
+    () => getDerivedWeightTotals(weights),
+    [weights],
+  );
+
   const showPKK = columnFocus === 'all' || columnFocus === 'pkk';
   const showPA = columnFocus === 'all' || columnFocus === 'pa';
 
@@ -113,7 +126,7 @@ export function BatchCUEntryView({
       <section className="space-y-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Kemasukan Markah Ikut CU
+            Pemarkahan
           </h1>
           <p className="text-sm text-slate-600 mt-1">
             Isi markah bagi semua {state.students.length} pelatih dalam satu jadual — setiap helaian laporan RPK individu dikemas kini secara automatik.
@@ -223,16 +236,25 @@ export function BatchCUEntryView({
                     Core Abilities (CA) — Tahap 1 / Tahap 2 / Tahap 3
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Masukkan markah Pengetahuan (wajaran 30%) dan Prestasi (wajaran 70%) atas skala 0–100.
+                    Masukkan markah Pengetahuan (wajaran {formatCompactNumber(weights.caPengetahuan)}%) dan Prestasi (wajaran {formatCompactNumber(weights.caPrestasi)}%) atas skala 0–100.
                   </p>
                 </>
-              ) : (
+              ) : selectedSection === 'latihan-industri' ? (
                 <>
                   <div className="text-sm font-semibold text-slate-900">
                     Latihan Industri — Tahap 3 Sahaja
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Wajaran rasmi JPK: Penyelia 30% + Buku Log 35% + Laporan LI 35% = Jumlah Markah (100%) MySPIKE.
+                    Wajaran JPK: Penyelia {formatCompactNumber(weights.liPenyelia)}% + Buku Log {formatCompactNumber(weights.liBukuLog)}% + Laporan LI {formatCompactNumber(weights.liLaporan)}% = Jumlah Markah (100%) MySPIKE.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="text-sm font-semibold text-slate-900">
+                    Unit Kompetensi (CU) Belum Ditetapkan
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Tambah sekurang-kurangnya satu Unit Kompetensi (CU) dalam Tetapan &amp; Eksport untuk mula mengisi markah CU.
                   </p>
                 </>
               )}
@@ -241,13 +263,12 @@ export function BatchCUEntryView({
             {activeCU && (
               <div className="flex items-center gap-2 self-start lg:self-auto shrink-0">
                 <span className="text-xs text-slate-600 font-mono tabular-nums whitespace-nowrap">
-                  Tugasan: {activeTugasanCount}/{MAX_TUGASAN}
+                  Tugasan: {activeTugasanCount}
                 </span>
                 <button
                   type="button"
                   onClick={() => onAddTugasan(activeCU.id)}
-                  disabled={activeTugasanCount >= MAX_TUGASAN}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   Tambah Tugasan
@@ -256,54 +277,83 @@ export function BatchCUEntryView({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-            <div className="relative">
-              <Search
-                className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tapis nama pelatih..."
-                aria-label="Tapis nama pelatih dalam jadual markah"
-                className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 w-52"
-              />
-            </div>
-
-            {activeCU && (
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div
-                  role="group"
-                  aria-label="Fokus lajur"
-                  className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg"
-                >
-                  {(
-                    [
-                      { id: 'all', label: 'Semua' },
-                      { id: 'pkk', label: 'PKK (70%)' },
-                      { id: 'pa', label: 'PA (30%)' },
-                    ] as const
-                  ).map((mode) => (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => setColumnFocus(mode.id)}
-                      className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap ${
-                        columnFocus === mode.id
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
-                </div>
+          {(activeCU ||
+            selectedSection === 'core-abilities' ||
+            selectedSection === 'latihan-industri') && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className="relative">
+                <Search
+                  className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tapis nama pelatih..."
+                  aria-label="Tapis nama pelatih dalam jadual markah"
+                  className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 w-52"
+                />
               </div>
-            )}
-          </div>
+
+              {activeCU && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div
+                    role="group"
+                    aria-label="Fokus lajur"
+                    className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg"
+                  >
+                    {(
+                      [
+                        { id: 'all', label: 'Semua' },
+                        {
+                          id: 'pkk',
+                          label: `PKK (${formatCompactNumber(weightTotals.pkk)}%)`,
+                        },
+                        {
+                          id: 'pa',
+                          label: `PA (${formatCompactNumber(weightTotals.pa)}%)`,
+                        },
+                      ] as const
+                    ).map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setColumnFocus(mode.id)}
+                        className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap ${
+                          columnFocus === mode.id
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* Empty CU State */}
+        {!activeCU &&
+          selectedSection !== 'core-abilities' &&
+          selectedSection !== 'latihan-industri' && (
+            <div className="p-10 text-center space-y-3">
+              <p className="text-sm text-slate-600">
+                Tiada Unit Kompetensi (CU) dalam Batch {state.config.noBatch} lagi. Sila tambah CU dahulu di halaman Tetapan &amp; Eksport.
+              </p>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                Tambah Unit Kompetensi (CU)
+              </button>
+            </div>
+          )}
 
         {/* Grid 1: CU Marks Batch Entry */}
         {activeCU && (
@@ -350,23 +400,23 @@ export function BatchCUEntryView({
                         MySPIKE Peng.
                       </th>
                       <th className="py-2 px-1.5 text-center bg-orange-50/70 whitespace-nowrap">
-                        Amali (49%)
+                        Amali ({formatCompactNumber(weights.amali)}%)
                       </th>
                       <th className="py-2 px-2 text-right bg-slate-100 whitespace-nowrap">
-                        PKK (70%)
+                        PKK ({formatCompactNumber(weightTotals.pkk)}%)
                       </th>
                     </>
                   )}
                   {showPA && (
                     <>
                       <th className="py-2 px-1.5 text-center bg-sky-100/80 text-sky-950 whitespace-nowrap">
-                        PA Peng. (9%)
+                        PA Peng. ({formatCompactNumber(weights.paPengetahuan)}%)
                       </th>
                       <th className="py-2 px-1.5 text-center bg-sky-100/80 text-sky-950 whitespace-nowrap">
-                        PA Pres. (21%)
+                        PA Pres. ({formatCompactNumber(weights.paPrestasi)}%)
                       </th>
                       <th className="py-2 px-2 text-right bg-slate-100 whitespace-nowrap">
-                        PA (30%)
+                        PA ({formatCompactNumber(weightTotals.pa)}%)
                       </th>
                     </>
                   )}
@@ -380,7 +430,7 @@ export function BatchCUEntryView({
                 {filteredStudents.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={20}
+                      colSpan={activeTugasanCount + 16}
                       className="py-10 px-4 text-center text-sm text-slate-500"
                     >
                       {state.students.length === 0 ? (
@@ -403,12 +453,15 @@ export function BatchCUEntryView({
                   </tr>
                 ) : (
                   filteredStudents.map((student, idx) => {
-                  const marks = student.cuMarks[activeCU.id] ?? createEmptyCUMarks();
+                  const marks =
+                    student.cuMarks[activeCU.id] ??
+                    createEmptyCUMarks(activeTugasanCount);
                   const row = computeCURow(
                     activeCU,
                     activeCUIndex + 1,
                     marks,
                     state.config.passThreshold,
+                    weights,
                   );
 
                   const updateField = (patch: Partial<CUMarks>) => {
@@ -419,7 +472,11 @@ export function BatchCUEntryView({
                   };
 
                   const updateTugasan = (tIdx: number, val: NullableScore) => {
-                    const nextTugasan = [...marks.tugasan] as CUMarks['tugasan'];
+                    const nextTugasan = [...marks.tugasan];
+                    const minLen = Math.max(activeTugasanCount, tIdx + 1);
+                    while (nextTugasan.length < minLen) {
+                      nextTugasan.push(null);
+                    }
                     nextTugasan[tIdx] = val;
                     updateField({ tugasan: nextTugasan });
                   };
@@ -450,7 +507,7 @@ export function BatchCUEntryView({
                           {Array.from({ length: activeTugasanCount }, (_, tIdx) => (
                             <td key={tIdx} className="py-2 px-1 text-center">
                               <ScoreCell
-                                value={marks.tugasan[tIdx]}
+                                value={marks.tugasan[tIdx] ?? null}
                                 onChange={(v) => updateTugasan(tIdx, v)}
                                 ariaLabel={`T${tIdx + 1} ${student.nama} ${activeCU.kodCU}`}
                               />
@@ -561,27 +618,64 @@ export function BatchCUEntryView({
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                   <th className="py-2.5 px-3 text-center w-10">Bil</th>
                   <th className="py-2.5 px-3 text-left min-w-[220px]">Nama Pelatih</th>
-                  <th className="py-2.5 px-2 text-center">T1 Peng (30%)</th>
-                  <th className="py-2.5 px-2 text-center">T1 Pres (70%)</th>
+                  <th className="py-2.5 px-2 text-center">
+                    T1 Peng ({formatCompactNumber(weights.caPengetahuan)}%)
+                  </th>
+                  <th className="py-2.5 px-2 text-center">
+                    T1 Pres ({formatCompactNumber(weights.caPrestasi)}%)
+                  </th>
                   <th className="py-2.5 px-2 text-right bg-sky-100/80 text-sky-950">
                     T1 MySPIKE
                   </th>
-                  <th className="py-2.5 px-2 text-center">T2 Peng (30%)</th>
-                  <th className="py-2.5 px-2 text-center">T2 Pres (70%)</th>
+                  <th className="py-2.5 px-2 text-center">
+                    T2 Peng ({formatCompactNumber(weights.caPengetahuan)}%)
+                  </th>
+                  <th className="py-2.5 px-2 text-center">
+                    T2 Pres ({formatCompactNumber(weights.caPrestasi)}%)
+                  </th>
                   <th className="py-2.5 px-2 text-right bg-sky-100/80 text-sky-950">
                     T2 MySPIKE
                   </th>
-                  <th className="py-2.5 px-2 text-center">T3 Peng (30%)</th>
-                  <th className="py-2.5 px-2 text-center">T3 Pres (70%)</th>
+                  <th className="py-2.5 px-2 text-center">
+                    T3 Peng ({formatCompactNumber(weights.caPengetahuan)}%)
+                  </th>
+                  <th className="py-2.5 px-2 text-center">
+                    T3 Pres ({formatCompactNumber(weights.caPrestasi)}%)
+                  </th>
                   <th className="py-2.5 px-2 text-right bg-sky-100/80 text-sky-950">
                     T3 MySPIKE
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredStudents.map((student, idx) => {
+                {filteredStudents.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={11}
+                      className="py-10 px-4 text-center text-sm text-slate-500"
+                    >
+                      {state.students.length === 0 ? (
+                        <div className="space-y-3">
+                          <p>
+                            Belum ada pelatih dalam Batch {state.config.noBatch}. Sila tambah pelatih dahulu sebelum memasukkan markah Core Abilities.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={onOpenStudents}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
+                          >
+                            Buka Senarai Pelatih
+                          </button>
+                        </div>
+                      ) : (
+                        'Tiada pelatih sepadan dengan carian semasa.'
+                      )}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStudents.map((student, idx) => {
                   const ca = student.coreAbilities;
-                  const computed = computeCoreAbilities(ca);
+                  const computed = computeCoreAbilities(ca, weights);
                   return (
                     <tr key={student.id} className="hover:bg-slate-50/70">
                       <td className="py-2 px-3 text-center font-mono tabular-nums text-slate-500">
@@ -622,7 +716,7 @@ export function BatchCUEntryView({
                       })}
                     </tr>
                   );
-                })}
+                }))}
               </tbody>
             </table>
           </div>
@@ -637,18 +731,49 @@ export function BatchCUEntryView({
                   <th className="py-2.5 px-3 text-center w-10">Bil</th>
                   <th className="py-2.5 px-3 text-left min-w-[230px]">Nama Pelatih</th>
                   <th className="py-2.5 px-3 text-center">Kehadiran &gt; 80%</th>
-                  <th className="py-2.5 px-3 text-center">Penyelia (30%)</th>
-                  <th className="py-2.5 px-3 text-center">Buku Log (35%)</th>
-                  <th className="py-2.5 px-3 text-center">Laporan LI (35%)</th>
+                  <th className="py-2.5 px-3 text-center">
+                    Penyelia ({formatCompactNumber(weights.liPenyelia)}%)
+                  </th>
+                  <th className="py-2.5 px-3 text-center">
+                    Buku Log ({formatCompactNumber(weights.liBukuLog)}%)
+                  </th>
+                  <th className="py-2.5 px-3 text-center">
+                    Laporan LI ({formatCompactNumber(weights.liLaporan)}%)
+                  </th>
                   <th className="py-2.5 px-3 text-right bg-sky-100/80 text-sky-950">
                     Jumlah (100%) - MySPIKE
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredStudents.map((student, idx) => {
+                {filteredStudents.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="py-10 px-4 text-center text-sm text-slate-500"
+                    >
+                      {state.students.length === 0 ? (
+                        <div className="space-y-3">
+                          <p>
+                            Belum ada pelatih dalam Batch {state.config.noBatch}. Sila tambah pelatih dahulu sebelum memasukkan markah Latihan Industri.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={onOpenStudents}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
+                          >
+                            Buka Senarai Pelatih
+                          </button>
+                        </div>
+                      ) : (
+                        'Tiada pelatih sepadan dengan carian semasa.'
+                      )}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStudents.map((student, idx) => {
                   const li = student.latihanIndustri;
-                  const total = computeLatihanIndustri(li);
+                  const total = computeLatihanIndustri(li, weights);
                   return (
                     <tr key={student.id} className="hover:bg-slate-50/70">
                       <td className="py-2 px-3 text-center font-mono tabular-nums text-slate-500">
@@ -706,7 +831,7 @@ export function BatchCUEntryView({
                       </td>
                     </tr>
                   );
-                })}
+                }))}
               </tbody>
             </table>
           </div>
