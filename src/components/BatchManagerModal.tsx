@@ -1,5 +1,6 @@
 import { Check, Copy, Layers, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { UserProfile } from '../types/auth';
 import type { BatchRecord } from '../types/rpk';
 import {
   suggestNextBatchNumber,
@@ -11,6 +12,8 @@ interface BatchManagerModalProps {
   open: boolean;
   batches: BatchRecord[];
   activeBatchId: string;
+  trainers?: UserProfile[];
+  canManageBatches?: boolean;
   onClose: () => void;
   onSelectBatch: (batchId: string) => void;
   onCreateBatch: (payload: {
@@ -18,6 +21,7 @@ interface BatchManagerModalProps {
     namaPB: string;
     namaProgramNOSS: string;
     copyCUs: boolean;
+    trainerIds: string[];
   }) => void;
   onDuplicateBatch: (sourceBatchId: string) => void;
   onDeleteBatch: (batchId: string) => void;
@@ -27,6 +31,8 @@ export function BatchManagerModal({
   open,
   batches,
   activeBatchId,
+  trainers = [],
+  canManageBatches = true,
   onClose,
   onSelectBatch,
   onCreateBatch,
@@ -40,6 +46,7 @@ export function BatchManagerModal({
   const [namaPB, setNamaPB] = useState('');
   const [namaProgramNOSS, setNamaProgramNOSS] = useState('');
   const [copyCUs, setCopyCUs] = useState(true);
+  const [selectedTrainerIds, setSelectedTrainerIds] = useState<string[]>([]);
   const [errors, setErrors] = useState<{
     noBatch?: string;
     namaPB?: string;
@@ -47,13 +54,16 @@ export function BatchManagerModal({
   }>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  const activeTrainers = trainers.filter((t) => t.role === 'trainer' && t.is_active);
+
   // Sync suggested defaults whenever modal opens or active batch changes
   useEffect(() => {
-    if (open && activeBatch) {
+    if (open) {
       setNoBatch(suggestNextBatchNumber(batches));
-      setNamaPB(activeBatch.config.namaPB);
-      setNamaProgramNOSS(activeBatch.config.namaProgramNOSS);
-      setCopyCUs(activeBatch.config.cus.length > 0);
+      setNamaPB(activeBatch?.config.namaPB ?? '');
+      setNamaProgramNOSS(activeBatch?.config.namaProgramNOSS ?? '');
+      setCopyCUs(Boolean(activeBatch && activeBatch.config.cus.length > 0));
+      setSelectedTrainerIds([]);
       setErrors({});
       setConfirmDeleteId(null);
     }
@@ -69,6 +79,14 @@ export function BatchManagerModal({
   }, [open, onClose]);
 
   if (!open) return null;
+
+  const toggleTrainer = (trainerId: string) => {
+    setSelectedTrainerIds((prev) =>
+      prev.includes(trainerId)
+        ? prev.filter((id) => id !== trainerId)
+        : [...prev, trainerId],
+    );
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,6 +104,7 @@ export function BatchManagerModal({
       namaPB: namaPB.trim(),
       namaProgramNOSS: namaProgramNOSS.trim(),
       copyCUs,
+      trainerIds: selectedTrainerIds,
     });
     onClose();
   };
@@ -224,6 +243,37 @@ export function BatchManagerModal({
               </div>
             </div>
 
+            {activeTrainers.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <p className="text-xs font-semibold text-slate-700">
+                  Pilih Trainer Bertanggungjawab (pilihan, boleh lebih daripada seorang)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeTrainers.map((t) => {
+                    const checked = selectedTrainerIds.includes(t.id);
+                    return (
+                      <label
+                        key={t.id}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border rounded-md cursor-pointer ${
+                          checked
+                            ? 'bg-blue-50 border-blue-400 text-blue-900 font-semibold'
+                            : 'bg-white border-slate-300 text-slate-700'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleTrainer(t.id)}
+                          className="rounded border-slate-300 text-blue-700"
+                        />
+                        {t.full_name}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {activeBatch && activeBatch.config.cus.length > 0 && (
               <div className="space-y-2 pt-1">
                 <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
@@ -243,7 +293,8 @@ export function BatchManagerModal({
             <div className="pt-1 flex justify-end">
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap"
+                disabled={!canManageBatches}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 Wujudkan Batch
@@ -312,52 +363,51 @@ export function BatchManagerModal({
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => onDuplicateBatch(batch.id)}
-                        aria-label={`Salin struktur Batch ${batch.config.noBatch}`}
-                        title="Salin struktur program & CU ke batch baharu (tanpa pelatih)"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md whitespace-nowrap"
-                      >
-                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                        Salin Struktur
-                      </button>
+                      {canManageBatches && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onDuplicateBatch(batch.id)}
+                            aria-label={`Salin struktur Batch ${batch.config.noBatch}`}
+                            title="Salin struktur program & CU ke batch baharu (tanpa pelatih)"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md whitespace-nowrap"
+                          >
+                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            Salin Struktur
+                          </button>
 
-                      {confirmDeleteId === batch.id ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeleteBatch(batch.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="px-2.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md whitespace-nowrap"
-                          >
-                            Sahkan Padam
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1.5 text-xs text-slate-600 hover:text-slate-900"
-                          >
-                            Batal
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(batch.id)}
-                          disabled={batches.length <= 1}
-                          aria-label={`Padam Batch ${batch.config.noBatch}`}
-                          title={
-                            batches.length <= 1
-                              ? 'Sekurang-kurangnya 1 batch diperlukan'
-                              : `Padam Batch ${batch.config.noBatch}`
-                          }
-                          className="p-1.5 text-slate-400 hover:text-red-700 disabled:opacity-30 disabled:cursor-not-allowed rounded-md"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                          {confirmDeleteId === batch.id ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteBatch(batch.id);
+                                  setConfirmDeleteId(null);
+                                }}
+                                className="px-2.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md whitespace-nowrap"
+                              >
+                                Sahkan Padam
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1.5 text-xs text-slate-600 hover:text-slate-900"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(batch.id)}
+                              aria-label={`Padam Batch ${batch.config.noBatch}`}
+                              title={`Padam Batch ${batch.config.noBatch}`}
+                              className="p-1.5 text-slate-400 hover:text-red-700 rounded-md"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>

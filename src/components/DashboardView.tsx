@@ -1,6 +1,24 @@
-import { ArrowRight, ClipboardEdit, Pencil, Printer, Search } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  ClipboardEdit,
+  CloudUpload,
+  Layers,
+  Pencil,
+  Printer,
+  Search,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type {
+  ActivitySummaryItem,
+  BatchTrainerAssignment,
+  EnrichedBatchRecord,
+  UserProfile,
+} from '../types/auth';
 import type { AppState, CompetencyStatus, ProgramConfig } from '../types/rpk';
+import { getBatchesForTrainer, getTrainerIdsForBatch } from '../utils/rbac';
 import {
   computeClassSummary,
   computeStudentRPK,
@@ -9,7 +27,16 @@ import {
 import { ProgramQuickEditor } from './ProgramQuickEditor';
 
 interface DashboardViewProps {
-  state: AppState;
+  currentUser: UserProfile;
+  state: AppState | null;
+  batches: EnrichedBatchRecord[];
+  activeBatchId: string;
+  profiles: UserProfile[];
+  assignments: BatchTrainerAssignment[];
+  activities: ActivitySummaryItem[];
+  hasLegacyLocalData: boolean;
+  onSelectBatch: (batchId: string) => void;
+  onOpenBatches: () => void;
   onOpenCUEntry: (cuId: string) => void;
   onOpenStudentReport: (studentId: string) => void;
   onOpenStudents: () => void;
@@ -33,8 +60,32 @@ const STATUS_META: Record<
   },
 };
 
+function formatRelativeTimestamp(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '-';
+    return d.toLocaleString('ms-MY', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '-';
+  }
+}
+
 export function DashboardView({
+  currentUser,
   state,
+  batches,
+  activeBatchId,
+  profiles,
+  assignments,
+  activities,
+  hasLegacyLocalData,
+  onSelectBatch,
+  onOpenBatches,
   onOpenCUEntry,
   onOpenStudentReport,
   onOpenStudents,
@@ -46,9 +97,25 @@ export function DashboardView({
   const [statusFilter, setStatusFilter] = useState<'all' | CompetencyStatus>('all');
   const [editingMeta, setEditingMeta] = useState(false);
 
-  const summary = useMemo(() => computeClassSummary(state), [state]);
+  const isManagement =
+    currentUser.role === 'owner' || currentUser.role === 'admin';
+
+  const trainers = useMemo(
+    () => profiles.filter((p) => p.role === 'trainer'),
+    [profiles],
+  );
+  const totalStudentsAcrossBatches = useMemo(
+    () => batches.reduce((sum, b) => sum + b.students.length, 0),
+    [batches],
+  );
+
+  const summary = useMemo(
+    () => (state ? computeClassSummary(state) : null),
+    [state],
+  );
   const computedStudents = useMemo(
-    () => state.students.map((s) => computeStudentRPK(s, state.config)),
+    () =>
+      state ? state.students.map((s) => computeStudentRPK(s, state.config)) : [],
     [state],
   );
 
@@ -68,13 +135,324 @@ export function DashboardView({
 
   return (
     <div className="space-y-8">
-      {/* Page Title & Quick Context */}
-      <section className="space-y-4">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="min-w-0">
+      {/* Safe Migration Prompt Banner for Owner/Admin when localStorage data exists */}
+      {isManagement && hasLegacyLocalData && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-blue-950">
+            <CloudUpload
+              className="w-4 h-4 text-blue-700 shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
+            <p>
+              <strong>Data tempatan (erpk_jpk_workspace_v4) dikesan</strong> pada pelayar ini. Anda boleh menyemak, memuat turun sandaran JSON, dan memindahkannya dengan selamat ke pangkalan data Supabase melalui Tetapan.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg whitespace-nowrap shrink-0"
+          >
+            Buka Alat Migrasi
+          </button>
+        </div>
+      )}
+
+      {/* Role-Specific System / Trainer Overview */}
+      <section aria-label="Ringkasan peranan" className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 text-balance">
-              Ringkasan Prestasi Kelas — Batch {state.config.noBatch}
+              {isManagement
+                ? 'Dashboard Pentadbiran e-RPK'
+                : `Dashboard Saya — ${currentUser.full_name}`}
             </h1>
+            <p className="text-sm text-slate-600 mt-0.5">
+              {isManagement
+                ? 'Pantau jumlah Trainer, semua batch, jumlah pelajar, assignment Trainer, serta status aktiviti sistem.'
+                : 'Ringkasan batch yang ditugaskan kepada anda, jumlah pelajar, dan aktiviti penilaian terkini.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenBatches}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap shrink-0"
+          >
+            <Layers className="w-4 h-4 text-slate-500" aria-hidden="true" />
+            {isManagement ? 'Urus Semua Batch' : 'Lihat Batch Saya'}
+          </button>
+        </div>
+
+        {/* Role KPI Cards */}
+        {isManagement ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-xs font-medium text-slate-500">Jumlah Trainer</p>
+              <p className="mt-1.5 text-2xl font-bold text-slate-900 font-mono tabular-nums">
+                {trainers.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {trainers.filter((t) => t.is_active).length} aktif
+              </p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-xs font-medium text-slate-500">Jumlah Batch</p>
+              <p className="mt-1.5 text-2xl font-bold text-blue-700 font-mono tabular-nums">
+                {batches.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {
+                  batches.filter(
+                    (b) => getTrainerIdsForBatch(b.id, assignments).length > 0,
+                  ).length
+                }{' '}
+                batch telah diassign
+              </p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-xs font-medium text-slate-500">
+                Jumlah Pelajar (Semua Batch)
+              </p>
+              <p className="mt-1.5 text-2xl font-bold text-emerald-700 font-mono tabular-nums">
+                {totalStudentsAcrossBatches}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Merentas {batches.length} batch
+              </p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-xs font-medium text-slate-500">
+                Status Aktiviti Sistem
+              </p>
+              <p className="mt-1.5 text-2xl font-bold text-slate-900 font-mono tabular-nums">
+                {activities.length}
+              </p>
+              <p className="mt-1 text-xs text-emerald-700 font-medium">
+                Segerak dengan Supabase
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-xs font-medium text-slate-500">
+                Batch Diassign Kepada Saya
+              </p>
+              <p className="mt-1.5 text-2xl font-bold text-blue-700 font-mono tabular-nums">
+                {batches.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Akses terhad kepada batch ditugaskan
+              </p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-xs font-medium text-slate-500">
+                Jumlah Pelajar (Batch Sendiri)
+              </p>
+              <p className="mt-1.5 text-2xl font-bold text-emerald-700 font-mono tabular-nums">
+                {totalStudentsAcrossBatches}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Pelatih dalam seliaan anda
+              </p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-xs font-medium text-slate-500">
+                Aktiviti Penilaian Terkini
+              </p>
+              <p className="mt-1.5 text-2xl font-bold text-slate-900 font-mono tabular-nums">
+                {activities.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Rekod kemaskini terbaru
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Role Panels: Batch List + Trainer Assignment / Activity */}
+        <div
+          className={`grid grid-cols-1 ${
+            isManagement ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
+          } gap-4`}
+        >
+          {/* Batch List */}
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-blue-700" aria-hidden="true" />
+                {isManagement ? 'Senarai Batch' : 'Senarai Batch Sendiri'}
+              </h2>
+              <span className="text-xs font-mono text-slate-500">
+                {batches.length}
+              </span>
+            </div>
+            {batches.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">
+                {isManagement
+                  ? 'Belum ada batch dicipta.'
+                  : 'Tiada batch diassign kepada anda lagi.'}
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto">
+                {batches.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => onSelectBatch(b.id)}
+                    className={`w-full py-2 px-2 text-left flex items-center justify-between gap-2 rounded hover:bg-slate-50 transition-colors ${
+                      b.id === activeBatchId ? 'bg-blue-50/60' : ''
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">
+                        Batch {b.config.noBatch}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {b.config.namaProgramNOSS || 'Program belum ditetapkan'}
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-600 shrink-0">
+                      {b.students.length} pelatih
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Trainer & Assigned Batches (Owner/Admin only) */}
+          {isManagement && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                  <UserCheck
+                    className="w-4 h-4 text-emerald-700"
+                    aria-hidden="true"
+                  />
+                  Trainer &amp; Batch Diassign
+                </h2>
+                <span className="text-xs font-mono text-slate-500">
+                  {trainers.length}
+                </span>
+              </div>
+              {trainers.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">
+                  Belum ada akaun Trainer berdaftar.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto">
+                  {trainers.map((t) => {
+                    const tBatches = getBatchesForTrainer(
+                      t.id,
+                      batches,
+                      assignments,
+                    );
+                    return (
+                      <div key={t.id} className="py-2 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-900 truncate">
+                            {t.full_name}
+                          </span>
+                          <span
+                            className={`text-[10px] font-semibold ${
+                              t.is_active ? 'text-emerald-700' : 'text-red-600'
+                            }`}
+                          >
+                            {t.is_active ? 'Aktif' : 'Nyahaktif'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {tBatches.length === 0 ? (
+                            <span className="text-[11px] text-slate-400 italic">
+                              Tiada batch
+                            </span>
+                          ) : (
+                            tBatches.map((tb) => (
+                              <span
+                                key={tb.id}
+                                className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 text-slate-700 rounded"
+                              >
+                                Batch {tb.config.noBatch}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Recent Activity */}
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                <Activity className="w-4 h-4 text-indigo-700" aria-hidden="true" />
+                {isManagement
+                  ? 'Aktiviti Sistem Terkini'
+                  : 'Aktiviti Penilaian Terkini'}
+              </h2>
+            </div>
+            {activities.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">
+                Belum ada rekod aktiviti terkini.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto">
+                {activities.slice(0, 6).map((act) => (
+                  <div key={act.id} className="py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-slate-900 truncate">
+                        {act.title}
+                      </p>
+                      <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                        {formatRelativeTimestamp(act.timestamp)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {act.subtitle}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Preserved Original Active-Batch Class Performance Dashboard */}
+      {!state || !summary ? (
+        <section className="bg-white border border-slate-200 rounded-lg p-8 text-center space-y-3">
+          <Users className="w-8 h-8 text-slate-300 mx-auto" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-slate-900">
+            Tiada Batch Aktif Dipilih
+          </h2>
+          <p className="text-sm text-slate-600 max-w-md mx-auto">
+            {isManagement
+              ? 'Wujudkan batch pertama anda atau pindah data tempatan sedia ada untuk mula merekod penilaian RPK.'
+              : 'Anda belum ditugaskan kepada mana-mana batch. Sila hubungi Admin atau Owner untuk assignment batch.'}
+          </p>
+          {isManagement && (
+            <button
+              type="button"
+              onClick={onOpenBatches}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
+            >
+              Buka Pengurusan Batch
+            </button>
+          )}
+        </section>
+      ) : (
+        <>
+          {/* Page Title & Quick Context for Active Batch */}
+          <section className="space-y-4 pt-4 border-t border-slate-200">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="text-xl font-bold tracking-tight text-slate-900 text-balance">
+                  Ringkasan Prestasi Kelas — Batch {state.config.noBatch}
+                </h2>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
               <span>{state.config.namaPB || 'Pusat Bertauliah belum ditetapkan'}</span>
               <span aria-hidden="true">·</span>
@@ -410,6 +788,8 @@ export function DashboardView({
           </table>
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

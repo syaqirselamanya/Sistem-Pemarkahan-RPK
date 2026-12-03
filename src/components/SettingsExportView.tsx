@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import type { EnrichedBatchRecord, UserProfile } from '../types/auth';
 import type {
   AppState,
   CUConfig,
@@ -31,36 +32,42 @@ import {
   getDerivedWeightTotals,
   resolveJPKWeights,
 } from '../utils/rpkCalculator';
+import { LocalMigrationPanel } from './LocalMigrationPanel';
 
 interface SettingsExportViewProps {
+  currentUser: UserProfile;
   state: AppState;
   workspace: WorkspaceState;
+  cloudBatches: EnrichedBatchRecord[];
+  trainers: UserProfile[];
   onUpdateConfig: (nextConfig: ProgramConfig) => void;
   onReplaceActiveBatch: (nextState: AppState) => void;
   onReplaceWorkspace: (nextWorkspace: WorkspaceState) => void;
-  onResetWorkspace: () => void;
   onAddTugasan: (cuId: string) => void;
   onRemoveTugasan: (cuId: string, tugasanIndex: number) => void;
   onOpenBatchManager: () => void;
+  onMigrationComplete: () => Promise<void>;
 }
 
 export function SettingsExportView({
+  currentUser,
   state,
   workspace,
+  cloudBatches,
+  trainers,
   onUpdateConfig,
   onReplaceActiveBatch,
   onReplaceWorkspace,
-  onResetWorkspace,
   onAddTugasan,
   onRemoveTugasan,
   onOpenBatchManager,
+  onMigrationComplete,
 }: SettingsExportViewProps) {
   const { config } = state;
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
 
   const excelInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
@@ -206,6 +213,16 @@ export function SettingsExportView({
         >
           {feedback.message}
         </div>
+      )}
+
+      {/* Safe localStorage -> Supabase Migration Panel (Owner & Admin) */}
+      {(currentUser.role === 'owner' || currentUser.role === 'admin') && (
+        <LocalMigrationPanel
+          currentUser={currentUser}
+          cloudBatches={cloudBatches}
+          trainers={trainers}
+          onMigrationComplete={onMigrationComplete}
+        />
       )}
 
       {/* Export / Import Google Sheets & Backup */}
@@ -854,45 +871,11 @@ export function SettingsExportView({
         )}
       </section>
 
-      {/* Reset Workspace */}
+      {/* Cloud Storage Notice */}
       <section className="flex items-center justify-between pt-2 border-t border-slate-200">
         <p className="text-xs text-slate-500">
-          Semua data disimpan secara automatik dalam pelayar anda (localStorage).
+          Semua perubahan disimpan secara automatik ke pangkalan data Supabase dengan kawalan akses Row Level Security (RLS). Data tempatan <code className="font-mono">erpk_jpk_workspace_v4</code> tidak dipadam secara automatik.
         </p>
-        {confirmReset ? (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onResetWorkspace();
-                setConfirmReset(false);
-                setFeedback({
-                  type: 'success',
-                  message: 'Semua data ruang kerja (batch, pelatih, markah dan CU) telah dikosongkan.',
-                });
-              }}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700"
-            >
-              Sahkan Kosongkan
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmReset(false)}
-              className="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-900"
-            >
-              Batal
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmReset(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-red-700 border border-slate-300 rounded-lg hover:border-red-300"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            Kosongkan Ruang Kerja
-          </button>
-        )}
       </section>
     </div>
   );
