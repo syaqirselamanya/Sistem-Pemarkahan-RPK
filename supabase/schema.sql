@@ -191,7 +191,22 @@ CREATE TRIGGER trg_protect_profile_role_escalation
   BEFORE UPDATE ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION public.protect_profile_role_escalation();
 
--- 8. AKTIFKAN ROW LEVEL SECURITY (RLS) PADA SEMUA JADUAL
+-- 8. AKTIFKAN ROW LEVEL SECURITY (RLS) & KEBENARAN SKEMA
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public.profiles,
+  public.batches,
+  public.batch_trainers,
+  public.students
+  TO authenticated, service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION
+  public.get_my_role(),
+  public.is_owner(),
+  public.is_admin_or_owner(),
+  public.is_assigned_trainer(TEXT)
+  TO authenticated, service_role;
+
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.batch_trainers ENABLE ROW LEVEL SECURITY;
@@ -203,10 +218,11 @@ ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "profiles_select_policy" ON public.profiles;
 CREATE POLICY "profiles_select_policy"
   ON public.profiles FOR SELECT
+  TO authenticated
   USING (
-    public.is_owner()
-    OR (public.get_my_role() = 'admin' AND (role = 'trainer' OR id = auth.uid()))
-    OR (id = auth.uid())
+    id = auth.uid()
+    OR public.is_owner()
+    OR (public.get_my_role() = 'admin' AND role = 'trainer')
   );
 
 DROP POLICY IF EXISTS "profiles_insert_owner_policy" ON public.profiles;

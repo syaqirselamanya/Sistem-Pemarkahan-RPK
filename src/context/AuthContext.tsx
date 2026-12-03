@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -33,45 +34,76 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
+  const isSigningInRef = useRef(false);
 
-  const loadActiveProfile = useCallback(async (activeSession: Session | null) => {
-    if (!supabase || !activeSession?.user) {
-      setSession(null);
-      setProfile(null);
-      return;
-    }
+  const fetchAndValidateProfile = useCallback(
+    async (
+      activeSession: Session,
+    ): Promise<{ profile: UserProfile | null; error?: string }> => {
+      if (!supabase) {
+        return { profile: null, error: 'Konfigurasi Supabase belum ditetapkan.' };
+      }
 
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', activeSession.user.id)
-      .single();
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', activeSession.user.id)
+        .maybeSingle();
 
-    if (error || !data) {
-      await supabase.auth.signOut();
-      setSession(null);
-      setProfile(null);
-      setAuthError(
-        'Akaun anda belum didaftarkan dalam jadual profil sistem e-RPK. Sila hubungi Owner atau Admin.',
-      );
-      return;
-    }
+      if (error) {
+        return {
+          profile: null,
+          error: `Ralat pangkalan data Supabase (${error.code || 'DB'}): ${error.message}`,
+        };
+      }
 
-    const typedProfile = data as UserProfile;
-    if (!typedProfile.is_active) {
-      await supabase.auth.signOut();
-      setSession(null);
-      setProfile(null);
-      setAuthError(
-        'Akaun anda telah dinyahaktifkan dan tidak dibenarkan log masuk. Sila hubungi Owner atau Admin.',
-      );
-      return;
-    }
+      if (!data) {
+        return {
+          profile: null,
+          error: `Profil pengguna tidak ditemui dalam jadual public.profiles bagi UID ${activeSession.user.id} (${activeSession.user.email ?? '-'}). Pastikan rekod dimasukkan ke public.profiles.`,
+        };
+      }
 
-    setAuthError(null);
-    setSession(activeSession);
-    setProfile(typedProfile);
-  }, []);
+      const typedProfile = data as UserProfile;
+      if (!typedProfile.is_active) {
+        return {
+          profile: null,
+          error:
+            'Akaun anda telah dinyahaktifkan dan tidak dibenarkan log masuk. Sila hubungi Owner atau Admin.',
+        };
+      }
+
+      return { profile: typedProfile };
+    },
+    [],
+  );
+
+  const loadActiveProfile = useCallback(
+    async (activeSession: Session | null) => {
+      if (!supabase || !activeSession?.user) {
+        setSession(null);
+        setProfile(null);
+        return;
+      }
+
+      const result = await fetchAndValidateProfile(activeSession);
+      if (!result.profile) {
+        await supabase.auth.signOut();
+        setSession(null);
+        setProfile(null);
+        setAuthError(
+          result.error ||
+            'Akaun anda belum didaftarkan dalam jadual profil sistem e-RPK.',
+        );
+        return;
+      }
+
+      setAuthError(null);
+      setSession(activeSession);
+      setProfile(result.profile);
+    },
+    [fetchAndValidateProfile],
+  );
 
   useEffect(() => {
     if (!supabase) {
@@ -107,8 +139,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null);
         return;
       }
+      // Avoid racing with explicit signIn() validation
+      if (isSigningInRef.current) return;
       if (nextSession) {
-        void loadActiveProfile(nextSession);
+        setTimeout(() => {
+          if (mounted && !isSigningInRef.current) {
+            void loadActiveProfile(nextSession);
+          }
+        }, 0);
       }
     });
 
@@ -124,50 +162,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: 'Konfigurasi Supabase belum ditetapkan.' };
       }
       setAuthError(null);
+      isSigningInRef.current = true;
 
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim().toLowerCase(),
+          password,
+        });
 
-      if (error || !data.session) {
-        return {
-          error:
-            error?.message === 'Invalid login credentials'
-              ? 'Emel atau kata laluan tidak tepat.'
-              : error?.message || 'Gagal log masuk. Sila cuba lagi.',
-        };
+        if (error || !data.session) {
+          return {
+            error:
+              error?.message === 'Invalid login credentials'
+                ? 'Emel atau kata laluan tidak tepat.'
+                : error?.message || 'Gagal log masuk. Sila cuba lagi.',
+          };
+        }
+
+        const result = await fetchAndValidateProfile(data.session);
+        if (!result.profile) {
+          await supabase.auth.signOut();
+          const msg =
+            result.error ||
+            'Profil pengguna tidak ditemui. Sila hubungi Owner atau Admin.';
+          setAuthError(msg);
+          return { error: msg };
+        }
+
+        setSession(data.session);
+        setProfile(result.profile);
+        return {};
+      } finally {
+        isSigningInRef.current = false;
       }
-
-      // Immediately verify active profile before granting access
-      const { data: profileRow, error: profileErr } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', data.session.user.id)
-        .single();
-
-      if (profileErr || !profileRow) {
-        await supabase.auth.signOut();
-        const msg =
-          'Profil pengguna tidak ditemui. Sila hubungi Owner atau Admin.';
-        setAuthError(msg);
-        return { error: msg };
-      }
-
-      const typedProfile = profileRow as UserProfile;
-      if (!typedProfile.is_active) {
-        await supabase.auth.signOut();
-        const msg =
-          'Akaun anda telah dinyahaktifkan dan tidak dibenarkan log masuk.';
-        setAuthError(msg);
-        return { error: msg };
-      }
-
-      setSession(data.session);
-      setProfile(typedProfile);
-      return {};
     },
-    [],
+    [fetchAndValidateProfile],
   );
 
   const signOut = useCallback(async () => {
