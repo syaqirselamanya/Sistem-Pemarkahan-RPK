@@ -4,6 +4,7 @@ import {
   Layers,
   Loader2,
   Menu,
+  PanelLeftOpen,
   Printer,
   RefreshCw,
 } from 'lucide-react';
@@ -104,6 +105,7 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [printScope, setPrintScope] = useState<'single' | 'all'>('single');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Keep latest user & batches in refs so synchronous mutations and saves never read stale closures
   const currentUserRef = useRef<UserProfile>(currentUser);
@@ -704,7 +706,9 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
       <p className="text-sm text-slate-600">
         {currentUser.role === 'trainer'
           ? 'Anda belum mempunyai batch yang diassign. Sila hubungi Admin atau Owner untuk menugaskan batch kepada akaun anda.'
-          : 'Sila wujudkan batch baharu atau pindahkan data tempatan sedia ada dalam Tetapan dahulu.'}
+          : currentUser.role === 'owner'
+            ? 'Sila wujudkan batch baharu atau pindahkan data tempatan sedia ada dalam Tetapan dahulu.'
+            : 'Sila wujudkan batch baharu terlebih dahulu untuk mula merekod penilaian.'}
       </p>
       {canCreateOrDeleteBatch(currentUser.role) && (
         <button
@@ -735,6 +739,8 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
           terampilCount={summary?.terampilCount ?? 0}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
+          desktopCollapsed={sidebarCollapsed}
+          onToggleDesktopCollapse={() => setSidebarCollapsed((prev) => !prev)}
         />
 
         <div className="flex-1 flex flex-col min-w-0">
@@ -749,6 +755,18 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
               >
                 <Menu className="w-5 h-5" />
               </button>
+              {sidebarCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setSidebarCollapsed(false)}
+                  aria-label="Tunjuk menu sisi"
+                  title="Tunjuk menu sisi"
+                  className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 -ml-1 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors"
+                >
+                  <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
+                  <span>Menu</span>
+                </button>
+              )}
               <div className="flex items-center gap-2 text-sm min-w-0">
                 {activeBatch ? (
                   <button
@@ -787,8 +805,8 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
               <button
                 type="button"
                 onClick={() => void loadWorkspace()}
-                aria-label="Segar semula data awan"
-                title="Segar semula data daripada Supabase"
+                aria-label="Segar semula data"
+                title="Segar semula data"
                 className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
               >
                 <RefreshCw className="w-4 h-4" aria-hidden="true" />
@@ -848,7 +866,7 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
               <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-500">
                 <Loader2 className="w-6 h-6 animate-spin text-blue-700" />
                 <p className="text-sm font-medium">
-                  Memuatkan ruang kerja e-RPK daripada Supabase...
+                  Memuatkan data e-RPK...
                 </p>
               </div>
             ) : (

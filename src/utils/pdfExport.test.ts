@@ -6,7 +6,11 @@ import {
   createEmptyCoreAbilities,
   createEmptyLatihanIndustri,
 } from './rpkCalculator';
-import { buildRPKPdfDocument, getRPKPdfFilename } from './pdfExport';
+import {
+  buildRPKPdfDocument,
+  getNormalizedColumnStyles,
+  getRPKPdfFilename,
+} from './pdfExport';
 
 function createSampleConfig(): ProgramConfig {
   return {
@@ -73,15 +77,47 @@ function createSampleStudents(count: number): Student[] {
   }));
 }
 
-test('generates valid 1-page A4 landscape PDF for a single trainee', () => {
+test('generates valid 1-page centered A3 landscape PDF with non-splitting header cells', () => {
   const config = createSampleConfig();
   const single = createSampleStudents(1);
   const doc = buildRPKPdfDocument(single, config);
 
   assert.equal(doc.getNumberOfPages(), 1);
   const pageSize = doc.internal.pageSize;
-  assert.equal(Math.round(pageSize.getWidth()), 297);
-  assert.equal(Math.round(pageSize.getHeight()), 210);
+  assert.equal(Math.round(pageSize.getWidth()), 420);
+  assert.equal(Math.round(pageSize.getHeight()), 297);
+
+  // Verify every single Malay header word fits inside its column width without breaking mid-word
+  const colStyles = getNormalizedColumnStyles(8);
+  const padX = 1.6; // 0.8mm left + 0.8mm right header padding
+  doc.setFont('helvetica', 'bold');
+  const checks: Array<{ col: number; word: string; fontSize: number }> = [
+    { col: 3, word: 'DOMINAN', fontSize: 5.8 },
+    { col: 4, word: 'KEHADIRAN', fontSize: 5.8 },
+    { col: 13, word: 'Jumlah', fontSize: 5.8 },
+    { col: 14, word: 'Purata', fontSize: 5.8 },
+    { col: 15, word: 'Peratusan', fontSize: 5.8 },
+    { col: 19, word: 'Jumlah', fontSize: 5.8 },
+    { col: 20, word: 'Purata', fontSize: 5.8 },
+    { col: 21, word: 'Peratusan', fontSize: 5.8 },
+    { col: 22, word: 'Pengetahuan', fontSize: 5.5 },
+    { col: 23, word: 'Pengetahuan', fontSize: 5.5 },
+    { col: 24, word: 'Prestasi', fontSize: 5.8 },
+    { col: 25, word: 'MARKAH', fontSize: 5.6 },
+    { col: 26, word: 'Peratusan', fontSize: 5.5 },
+    { col: 27, word: 'Peratusan', fontSize: 5.6 },
+    { col: 28, word: 'Peratusan', fontSize: 5.8 },
+    { col: 34, word: 'KESELURUHAN', fontSize: 5.8 },
+  ];
+  for (const { col, word, fontSize } of checks) {
+    doc.setFontSize(fontSize);
+    const wordWidth = doc.getTextWidth(word);
+    const cellWidth = Number(colStyles[col]?.cellWidth ?? 0);
+    assert.ok(
+      wordWidth + padX <= cellWidth,
+      `Header word "${word}" (${(wordWidth + padX).toFixed(2)}mm) exceeds column ${col} width (${cellWidth.toFixed(2)}mm)`,
+    );
+  }
 
   const pdfOutput = doc.output();
   assert.equal(pdfOutput.startsWith('%PDF-'), true);
@@ -91,7 +127,7 @@ test('generates valid 1-page A4 landscape PDF for a single trainee', () => {
   assert.equal(filename, 'RPK_Batch_1_Ahmad_Bin_Ali.pdf');
 });
 
-test('generates valid multi-page A4 landscape PDF for batch export', () => {
+test('generates valid multi-page A3 landscape PDF for batch export', () => {
   const config = createSampleConfig();
   const students = createSampleStudents(5);
   const doc = buildRPKPdfDocument(students, config);

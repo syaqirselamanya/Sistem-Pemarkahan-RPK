@@ -5,6 +5,7 @@ import {
   Layers,
   LayoutGrid,
   LogOut,
+  PanelLeftClose,
   Plus,
   Printer,
   Settings,
@@ -41,6 +42,8 @@ interface SidebarProps {
   terampilCount: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  desktopCollapsed: boolean;
+  onToggleDesktopCollapse: () => void;
 }
 
 const TAB_ICONS: Record<NavigationTab, typeof LayoutGrid> = {
@@ -71,6 +74,8 @@ export function Sidebar({
   terampilCount,
   mobileOpen,
   onCloseMobile,
+  desktopCollapsed,
+  onToggleDesktopCollapse,
 }: SidebarProps) {
   const navItems = getNavigationItemsForRole(currentUser.role);
   const canCreateBatch = canCreateOrDeleteBatch(currentUser.role);
@@ -78,7 +83,7 @@ export function Sidebar({
   const sidebarBody = (
     <div className="flex flex-col h-full bg-white border-r border-slate-200 w-[260px] shrink-0">
       {/* Brand Header */}
-      <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200">
+      <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-blue-700 text-white flex items-center justify-center shrink-0">
             <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
@@ -87,14 +92,25 @@ export function Sidebar({
             e-RPK JPK
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onCloseMobile}
-          aria-label="Tutup menu sisi"
-          className="lg:hidden p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onToggleDesktopCollapse}
+            aria-label="Sembunyikan menu sisi"
+            title="Sembunyikan menu sisi"
+            className="hidden lg:inline-flex p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+          >
+            <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Tutup menu sisi"
+            className="lg:hidden p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Role-Scoped Batch Switcher */}
@@ -268,7 +284,11 @@ export function Sidebar({
 
   return (
     <>
-      <aside className="hidden lg:flex shrink-0 no-print">{sidebarBody}</aside>
+      {!desktopCollapsed && (
+        <aside className="hidden lg:flex shrink-0 sticky top-0 h-screen no-print">
+          {sidebarBody}
+        </aside>
+      )}
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex no-print">

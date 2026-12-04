@@ -135,8 +135,8 @@ export function DashboardView({
 
   return (
     <div className="space-y-8">
-      {/* Safe Migration Prompt Banner for Owner/Admin when localStorage data exists */}
-      {isManagement && hasLegacyLocalData && (
+      {/* Safe Migration Prompt Banner for Owner only when localStorage data exists */}
+      {currentUser.role === 'owner' && hasLegacyLocalData && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 text-xs text-blue-950">
             <CloudUpload
@@ -227,7 +227,7 @@ export function DashboardView({
                 {activities.length}
               </p>
               <p className="mt-1 text-xs text-emerald-700 font-medium">
-                Segerak dengan Supabase
+                Rekod terkini aktif
               </p>
             </div>
           </div>
@@ -430,9 +430,11 @@ export function DashboardView({
             Tiada Batch Aktif Dipilih
           </h2>
           <p className="text-sm text-slate-600 max-w-md mx-auto">
-            {isManagement
+            {currentUser.role === 'owner'
               ? 'Wujudkan batch pertama anda atau pindah data tempatan sedia ada untuk mula merekod penilaian RPK.'
-              : 'Anda belum ditugaskan kepada mana-mana batch. Sila hubungi Admin atau Owner untuk assignment batch.'}
+              : isManagement
+                ? 'Wujudkan batch pertama anda untuk mula merekod penilaian RPK.'
+                : 'Anda belum ditugaskan kepada mana-mana batch. Sila hubungi Admin atau Owner untuk assignment batch.'}
           </p>
           {isManagement && (
             <button

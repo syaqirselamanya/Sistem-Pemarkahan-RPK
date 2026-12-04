@@ -83,7 +83,7 @@ export function ReportPreviewView({
     try {
       const filename = downloadRPKPdf(targetStudents, state.config);
       setPrintNotice(
-        `Fail PDF A4 (${filename}) berjaya dimuat turun — buka fail PDF ini untuk mencetak terus ke pencetak.`,
+        `Fail PDF (${filename}) berjaya dimuat turun — buka fail PDF ini untuk mencetak terus ke pencetak.`,
       );
     } catch {
       setPrintNotice(
@@ -105,7 +105,7 @@ export function ReportPreviewView({
 
     if (inIframe) {
       setPrintNotice(
-        'Jika tetingkap cetakan pelayar tidak muncul dalam mod pratonton ini, klik "Muat Turun PDF (A4)" di sebelah untuk simpan dan cetak dengan format A4 Landskap tepat.',
+        'Jika tetingkap cetakan pelayar tidak muncul dalam mod pratonton ini, klik "Muat Turun PDF" di sebelah untuk simpan dan cetak dengan susun atur tepat.',
       );
     }
     onTriggerPrint();
@@ -137,7 +137,7 @@ export function ReportPreviewView({
             Laporan Rasmi RPK (JPK/RPK2023/T123)
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Helaian individu dijana automatik sedia dicetak dalam format A4 Landskap untuk fail portfolio setiap pelatih.
+            Helaian individu dijana automatik sedia dicetak untuk fail portfolio setiap pelatih.
           </p>
         </div>
 
@@ -182,7 +182,7 @@ export function ReportPreviewView({
               ? 'Menjana PDF...'
               : printScope === 'all'
                 ? `Muat Turun PDF Semua (${state.students.length} Muka Surat)`
-                : 'Muat Turun PDF (A4)'}
+                : 'Muat Turun PDF'}
           </button>
 
           <button
@@ -368,7 +368,7 @@ export function ReportPreviewView({
       {/* Official RPK Sheet Preview Container */}
       {printScope === 'single' ? (
         <div className="overflow-x-auto pb-2">
-          <div className="min-w-[1080px]">
+          <div className="min-w-[1280px] max-w-[1440px] mx-auto">
             <OfficialRPKSheet student={currentStudent} config={state.config} />
           </div>
         </div>
@@ -376,7 +376,7 @@ export function ReportPreviewView({
         <div className="space-y-6">
           <div className="bg-blue-50/70 border border-blue-200 rounded-lg px-4 py-3 text-xs text-blue-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span>
-              Mod Cetak Pukal aktif: Kesemua <strong>{state.students.length} helaian RPK individu</strong> dijana dalam 1 fail PDF A4 Landskap (1 pelatih = 1 muka surat) sedia dicetak.
+              Mod Cetak Pukal aktif: Kesemua <strong>{state.students.length} helaian RPK individu</strong> dijana dalam 1 fail PDF (1 pelatih = 1 muka surat) sedia dicetak.
             </span>
             <button
               type="button"
@@ -388,7 +388,7 @@ export function ReportPreviewView({
           </div>
           <div className="space-y-6 overflow-x-auto pb-4">
             {state.students.map((student, idx) => (
-              <div key={student.id} className="min-w-[1080px]">
+              <div key={student.id} className="min-w-[1280px] max-w-[1440px] mx-auto">
                 <div className="flex items-center justify-between text-xs text-slate-500 mb-1.5 px-1">
                   <span className="font-medium text-slate-700">
                     Helaian {idx + 1} / {state.students.length} — {student.nama}

@@ -215,8 +215,8 @@ export function SettingsExportView({
         </div>
       )}
 
-      {/* Safe localStorage -> Supabase Migration Panel (Owner & Admin) */}
-      {(currentUser.role === 'owner' || currentUser.role === 'admin') && (
+      {/* Safe localStorage -> Supabase Migration Panel (Owner only) */}
+      {currentUser.role === 'owner' && (
         <LocalMigrationPanel
           currentUser={currentUser}
           cloudBatches={cloudBatches}
@@ -252,21 +252,6 @@ export function SettingsExportView({
             Muat Turun Excel Multi-Sheet (.xlsx)
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              downloadWorkspaceJSONBackup(workspace);
-              setFeedback({
-                type: 'success',
-                message: `Fail sandaran JSON (${workspace.batches.length} batch) berjaya dimuat turun.`,
-              });
-            }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Download className="w-4 h-4" aria-hidden="true" />
-            Simpan Sandaran (.json)
-          </button>
-
           <label className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer whitespace-nowrap">
             <Upload className="w-4 h-4" aria-hidden="true" />
             Import RPK Excel (.xlsx)
@@ -279,17 +264,36 @@ export function SettingsExportView({
             />
           </label>
 
-          <label className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer whitespace-nowrap">
-            <Upload className="w-4 h-4" aria-hidden="true" />
-            Pulih Sandaran (.json)
-            <input
-              ref={jsonInputRef}
-              type="file"
-              accept=".json"
-              onChange={handleImportJSON}
-              className="sr-only"
-            />
-          </label>
+          {currentUser.role === 'owner' && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  downloadWorkspaceJSONBackup(workspace);
+                  setFeedback({
+                    type: 'success',
+                    message: `Fail sandaran JSON (${workspace.batches.length} batch) berjaya dimuat turun.`,
+                  });
+                }}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                Simpan Sandaran (.json)
+              </button>
+
+              <label className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer whitespace-nowrap">
+                <Upload className="w-4 h-4" aria-hidden="true" />
+                Pulih Sandaran (.json)
+                <input
+                  ref={jsonInputRef}
+                  type="file"
+                  accept=".json"
+                  onChange={handleImportJSON}
+                  className="sr-only"
+                />
+              </label>
+            </>
+          )}
         </div>
       </section>
 
@@ -871,12 +875,14 @@ export function SettingsExportView({
         )}
       </section>
 
-      {/* Cloud Storage Notice */}
-      <section className="flex items-center justify-between pt-2 border-t border-slate-200">
-        <p className="text-xs text-slate-500">
-          Semua perubahan disimpan secara automatik ke pangkalan data Supabase dengan kawalan akses Row Level Security (RLS). Data tempatan <code className="font-mono">erpk_jpk_workspace_v4</code> tidak dipadam secara automatik.
-        </p>
-      </section>
+      {/* Technical Cloud Storage Notice (Owner only) */}
+      {currentUser.role === 'owner' && (
+        <section className="flex items-center justify-between pt-2 border-t border-slate-200">
+          <p className="text-xs text-slate-500">
+            Semua perubahan disimpan secara automatik ke pangkalan data Supabase dengan kawalan akses Row Level Security (RLS). Data tempatan <code className="font-mono">erpk_jpk_workspace_v4</code> tidak dipadam secara automatik.
+          </p>
+        </section>
+      )}
     </div>
   );
 }

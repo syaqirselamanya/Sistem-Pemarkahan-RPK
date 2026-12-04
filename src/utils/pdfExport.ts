@@ -12,9 +12,12 @@ import {
   resolveJPKWeights,
 } from './rpkCalculator';
 
-const PAGE_WIDTH_MM = 297;
-const MARGIN_X_MM = 6;
-const USABLE_WIDTH_MM = PAGE_WIDTH_MM - MARGIN_X_MM * 2; // 285mm
+// A3 Landscape dimensions (420mm x 297mm) with symmetric centered margins
+const PAGE_WIDTH_MM = 420;
+const PAGE_HEIGHT_MM = 297;
+const MARGIN_X_MM = 10;
+const USABLE_WIDTH_MM = PAGE_WIDTH_MM - MARGIN_X_MM * 2; // 400mm
+const MIN_MARGIN_Y_MM = 10;
 
 const COLOR_YELLOW: [number, number, number] = [255, 255, 0];
 const COLOR_PEACH: [number, number, number] = [244, 176, 132];
@@ -24,28 +27,37 @@ const COLOR_GRAY: [number, number, number] = [242, 242, 242];
 const COLOR_WHITE: [number, number, number] = [255, 255, 255];
 const COLOR_BLACK: [number, number, number] = [0, 0, 0];
 
-function getNormalizedColumnStyles(
+/**
+ * Column weights engineered so every Malay header word ("Jumlah", "Purata",
+ * "Peratusan", "KEHADIRAN", "DOMINAN", "Pengetahuan", "KESELURUHAN") fits
+ * cleanly without mid-word character splits, matching the HTML Report Preview.
+ */
+export function getRPKColumnWeights(sheetTugasanCols: number): number[] {
+  const tugasanWeight = 46.0 / sheetTugasanCols;
+  return [
+    6.5, // 0: BIL
+    19.0, // 1: KOD CU
+    29.0, // 2: NAMA CU
+    13.5, // 3: CU DOMINAN
+    15.0, // 4: KEHADIRAN
+    ...Array.from({ length: sheetTugasanCols }, () => tugasanWeight),
+    11.5, 11.0, 13.5, // Tugasan: Jumlah, Purata, Peratusan
+    6.5, 6.5, 6.5, // UT, KZ, LT
+    11.5, 11.0, 13.5, // Teori: Jumlah, Purata, Peratusan
+    16.0, 15.5, // MySpike Peng (100%), Peratusan Peng
+    12.5, 12.5, 14.5, 14.0, // Ujian Amali, Jumlah Markah, MySpike Pres, Peratusan Pres
+    13.5, // Peratusan PKK
+    13.5, 13.5, // PA Peng 100%, Peratusan
+    13.5, 13.5, // PA Pres 100%, Peratusan
+    13.5, // Peratusan PA
+    18.5, // PERATUS KESELURUHAN
+  ];
+}
+
+export function getNormalizedColumnStyles(
   sheetTugasanCols: number,
 ): Record<number, Partial<Styles>> {
-  const tugasanWeight = 14.8 / sheetTugasanCols;
-  const colWeights = [
-    1.6, // 0: BIL
-    6.8, // 1: KOD CU
-    7.2, // 2: NAMA CU
-    3.2, // 3: CU DOMINAN
-    3.5, // 4: KEHADIRAN
-    ...Array.from({ length: sheetTugasanCols }, () => tugasanWeight),
-    2.5, 2.5, 3.0, // Tugasan Jumlah, Purata, Peratusan
-    1.85, 1.85, 1.85, // UT, KZ, LT
-    2.5, 2.5, 3.0, // Teori Jumlah, Purata, Peratusan
-    3.8, 3.5, // MySpike Peng (100%), Peratusan Peng
-    3.0, 3.0, 3.6, 3.3, // Ujian Amali, Jumlah Markah, MySpike Pres, Peratusan Pres
-    3.3, // Peratusan PKK
-    3.4, 3.0, // PA Peng 100%, Peratusan
-    3.4, 3.0, // PA Pres 100%, Peratusan
-    3.1, // Peratusan PA
-    4.3, // PERATUS KESELURUHAN
-  ];
+  const colWeights = getRPKColumnWeights(sheetTugasanCols);
   const total = colWeights.reduce((sum, w) => sum + w, 0);
   const styles: Record<number, Partial<Styles>> = {};
   colWeights.forEach((w, idx) => {
@@ -66,16 +78,16 @@ function sanitizeFileSegment(text: string): string {
   );
 }
 
-function renderStudentPage(
+/**
+ * Renders the full RPK sheet onto `doc` starting at `originY` and returns the
+ * bottom Y coordinate (mm) so callers can compute exact vertical centering.
+ */
+function drawStudentSheetAtY(
   doc: jsPDF,
   student: Student,
   config: ProgramConfig,
-  isFirstPage: boolean,
-): void {
-  if (!isFirstPage) {
-    doc.addPage('a4', 'landscape');
-  }
-
+  originY: number,
+): number {
   const computed = computeStudentRPK(student, config);
   const weights = resolveJPKWeights(config.weights);
   const weightTotals = getDerivedWeightTotals(weights);
@@ -97,20 +109,22 @@ function renderStudentPage(
 
   // Top-right official form code
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
+  doc.setFontSize(9.5);
   doc.setTextColor(0, 0, 0);
-  doc.text('JPK/RPK2023/T123', PAGE_WIDTH_MM - MARGIN_X_MM, 8, { align: 'right' });
+  doc.text('JPK/RPK2023/T123', PAGE_WIDTH_MM - MARGIN_X_MM, originY + 3.5, {
+    align: 'right',
+  });
 
   // Main official centered title
-  doc.setFontSize(10.5);
-  doc.text('REKOD PENILAIAN KREDIT (RPK)', PAGE_WIDTH_MM / 2, 11.5, {
+  doc.setFontSize(13.5);
+  doc.text('REKOD PENILAIAN KREDIT (RPK)', PAGE_WIDTH_MM / 2, originY + 8, {
     align: 'center',
   });
-  doc.setFontSize(8.2);
+  doc.setFontSize(10.5);
   doc.text(
     'PENILAIAN KERJA KURSUS & PENILAIAN AKHIR - T1/T2/T3',
     PAGE_WIDTH_MM / 2,
-    15.3,
+    originY + 13,
     { align: 'center' },
   );
 
@@ -126,7 +140,7 @@ function renderStudentPage(
           valign: 'top',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 6.2,
+          fontSize: 7.8,
         },
       },
       {
@@ -136,7 +150,7 @@ function renderStudentPage(
           halign: 'left',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 6.5,
+          fontSize: 8.2,
         },
       },
     ],
@@ -149,7 +163,7 @@ function renderStudentPage(
           halign: 'left',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 6.5,
+          fontSize: 8.2,
         },
       },
     ],
@@ -164,7 +178,7 @@ function renderStudentPage(
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 6.2,
+          fontSize: 7.8,
         },
       },
       {
@@ -174,7 +188,7 @@ function renderStudentPage(
           halign: 'center',
           fillColor: COLOR_GRAY,
           fontStyle: 'bold',
-          fontSize: 6,
+          fontSize: 7.5,
         },
       },
       {
@@ -184,7 +198,7 @@ function renderStudentPage(
           halign: 'center',
           fillColor: COLOR_GRAY,
           fontStyle: 'bold',
-          fontSize: 6,
+          fontSize: 7.5,
         },
       },
       {
@@ -195,7 +209,7 @@ function renderStudentPage(
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 4.8,
+          fontSize: 5.8,
         },
       },
     ],
@@ -208,7 +222,7 @@ function renderStudentPage(
           halign: 'center',
           fillColor: COLOR_YELLOW,
           fontStyle: 'bold',
-          fontSize: 5.8,
+          fontSize: 7.2,
         },
       },
       {
@@ -218,18 +232,18 @@ function renderStudentPage(
           halign: 'center',
           fillColor: COLOR_YELLOW,
           fontStyle: 'bold',
-          fontSize: 5.8,
+          fontSize: 7.2,
         },
       },
       {
-        content: `Peratusan\nPKK (${wPKK}%)`,
+        content: `Peratusan\nPKK\n(${wPKK}%)`,
         rowSpan: 3,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 4.8,
+          fontSize: 5.8,
         },
       },
       {
@@ -239,7 +253,7 @@ function renderStudentPage(
           halign: 'center',
           fillColor: COLOR_YELLOW,
           fontStyle: 'bold',
-          fontSize: 5,
+          fontSize: 6.4,
         },
       },
       {
@@ -249,18 +263,18 @@ function renderStudentPage(
           halign: 'center',
           fillColor: COLOR_YELLOW,
           fontStyle: 'bold',
-          fontSize: 5,
+          fontSize: 6.4,
         },
       },
       {
-        content: `Peratusan\nPA (${wPA}%)`,
+        content: `Peratusan\nPA\n(${wPA}%)`,
         rowSpan: 3,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 4.8,
+          fontSize: 5.8,
         },
       },
     ],
@@ -274,7 +288,7 @@ function renderStudentPage(
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 5.3,
+          fontSize: 6.8,
         },
       },
       {
@@ -284,7 +298,7 @@ function renderStudentPage(
           halign: 'center',
           fillColor: COLOR_PEACH,
           fontStyle: 'bold',
-          fontSize: 5.5,
+          fontSize: 6.8,
         },
       },
       {
@@ -294,116 +308,116 @@ function renderStudentPage(
           halign: 'center',
           fillColor: COLOR_PEACH,
           fontStyle: 'bold',
-          fontSize: 5.2,
+          fontSize: 6.5,
         },
       },
       {
-        content: 'Jumlah Peratusan Pengetahuan (100%) - MySpike',
+        content: 'Jumlah\nPeratusan\nPengetahuan\n(100%) -\nMySpike',
         rowSpan: 2,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_BLUE,
           fontStyle: 'bold',
-          fontSize: 4.4,
+          fontSize: 5.5,
         },
       },
       {
-        content: `Peratusan Pengetahuan (${wPengetahuan}%)`,
+        content: `Peratusan\nPengetahuan\n(${wPengetahuan}%)`,
         rowSpan: 2,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 4.5,
+          fontSize: 5.5,
         },
       },
       {
-        content: `Ujian Amali (${wAmali}%)`,
+        content: `Ujian Amali\n(${wAmali}%)`,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_PEACH,
           fontStyle: 'bold',
-          fontSize: 4.6,
+          fontSize: 5.8,
         },
       },
       {
-        content: 'JUMLAH MARKAH',
+        content: 'JUMLAH\nMARKAH',
         rowSpan: 2,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 4.5,
+          fontSize: 5.6,
         },
       },
       {
-        content: 'Jumlah Peratusan Prestasi (100%) - MySpike',
+        content: 'Jumlah\nPeratusan\nPrestasi\n(100%) -\nMySpike',
         rowSpan: 2,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_BLUE,
           fontStyle: 'bold',
-          fontSize: 4.4,
+          fontSize: 5.5,
         },
       },
       {
-        content: `Peratusan Prestasi (${wAmali}%)`,
+        content: `Peratusan\nPrestasi\n(${wAmali}%)`,
         rowSpan: 2,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 4.5,
+          fontSize: 5.6,
         },
       },
       {
-        content: 'JUMLAH MARKAH (100%) - MySpike',
+        content: 'JUMLAH\nMARKAH\n(100%) -\nMySpike',
         rowSpan: 2,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_BLUE,
           fontStyle: 'bold',
-          fontSize: 4.4,
+          fontSize: 5.5,
         },
       },
       {
-        content: `Peratusan ${wPAPeng}%`,
+        content: `Peratusan\n${wPAPeng}%`,
         rowSpan: 2,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 4.5,
+          fontSize: 5.6,
         },
       },
       {
-        content: 'JUMLAH MARKAH (100%) - MySpike',
+        content: 'JUMLAH\nMARKAH\n(100%) -\nMySpike',
         rowSpan: 2,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_BLUE,
           fontStyle: 'bold',
-          fontSize: 4.4,
+          fontSize: 5.5,
         },
       },
       {
-        content: `Peratusan ${wPAPres}%`,
+        content: `Peratusan\n${wPAPres}%`,
         rowSpan: 2,
         styles: {
           halign: 'center',
           valign: 'middle',
           fillColor: COLOR_WHITE,
           fontStyle: 'bold',
-          fontSize: 4.5,
+          fontSize: 5.6,
         },
       },
     ],
@@ -412,7 +426,7 @@ function renderStudentPage(
       'BIL',
       'KOD CU',
       'NAMA CU',
-      'CU DOMINAN',
+      'CU\nDOMINAN',
       'KEHADIRAN',
       ...Array.from({ length: sheetTugasanCols }, (_, i) => `T${i + 1}`),
       { content: 'Jumlah', styles: { fillColor: COLOR_YELLOW } },
@@ -424,7 +438,7 @@ function renderStudentPage(
       { content: 'Jumlah', styles: { fillColor: COLOR_YELLOW } },
       { content: 'Purata', styles: { fillColor: COLOR_YELLOW } },
       { content: 'Peratusan', styles: { fillColor: COLOR_PEACH_SOFT } },
-      'PKK Prestasi',
+      'PKK\nPrestasi',
     ],
   ];
 
@@ -500,7 +514,7 @@ function renderStudentPage(
         ];
 
   autoTable(doc, {
-    startY: 18,
+    startY: originY + 17,
     margin: { left: MARGIN_X_MM, right: MARGIN_X_MM },
     tableWidth: USABLE_WIDTH_MM,
     head,
@@ -508,11 +522,11 @@ function renderStudentPage(
     theme: 'grid',
     styles: {
       font: 'helvetica',
-      fontSize: 5.5,
+      fontSize: 6.8,
       textColor: COLOR_BLACK,
       lineColor: COLOR_BLACK,
-      lineWidth: 0.2,
-      cellPadding: 0.9,
+      lineWidth: 0.22,
+      cellPadding: { top: 1.2, right: 0.9, bottom: 1.2, left: 0.9 },
       valign: 'middle',
       halign: 'center',
       overflow: 'linebreak',
@@ -521,24 +535,25 @@ function renderStudentPage(
       fillColor: COLOR_WHITE,
       textColor: COLOR_BLACK,
       fontStyle: 'bold',
-      fontSize: 4.8,
+      fontSize: 5.8,
       lineColor: COLOR_BLACK,
-      lineWidth: 0.2,
-      cellPadding: 0.85,
+      lineWidth: 0.22,
+      cellPadding: { top: 1.1, right: 0.8, bottom: 1.1, left: 0.8 },
     },
     columnStyles: getNormalizedColumnStyles(sheetTugasanCols),
   });
 
   const mainTableEndY =
     (doc as jsPDF & { lastAutoTable?: { finalY?: number } }).lastAutoTable
-      ?.finalY ?? 95;
-  const subTableStartY = mainTableEndY + 5;
+      ?.finalY ?? originY + 115;
+  const subTableStartY = mainTableEndY + 7;
 
   // Lower Left: CORE ABILITIES (CA)
+  const caWidth = 108;
   autoTable(doc, {
     startY: subTableStartY,
-    margin: { left: MARGIN_X_MM, right: PAGE_WIDTH_MM - MARGIN_X_MM - 82 },
-    tableWidth: 82,
+    margin: { left: MARGIN_X_MM, right: PAGE_WIDTH_MM - MARGIN_X_MM - caWidth },
+    tableWidth: caWidth,
     theme: 'grid',
     head: [
       [
@@ -550,10 +565,10 @@ function renderStudentPage(
       ],
       [
         'TAHAP',
-        `PENGETAHUAN ${wCAPeng}%`,
-        `PRESTASI ${wCAPres}%`,
+        `PENGETAHUAN\n${wCAPeng}%`,
+        `PRESTASI\n${wCAPres}%`,
         {
-          content: 'JUMLAH MARKAH (100%) - MySpike',
+          content: 'JUMLAH MARKAH\n(100%) - MySpike',
           styles: { fillColor: COLOR_BLUE },
         },
       ],
@@ -601,11 +616,11 @@ function renderStudentPage(
     ],
     styles: {
       font: 'helvetica',
-      fontSize: 6,
+      fontSize: 7.4,
       textColor: COLOR_BLACK,
       lineColor: COLOR_BLACK,
-      lineWidth: 0.2,
-      cellPadding: 1.2,
+      lineWidth: 0.22,
+      cellPadding: 1.6,
       halign: 'center',
       valign: 'middle',
     },
@@ -613,22 +628,29 @@ function renderStudentPage(
       fillColor: COLOR_WHITE,
       textColor: COLOR_BLACK,
       fontStyle: 'bold',
-      fontSize: 5.8,
+      fontSize: 7.0,
       lineColor: COLOR_BLACK,
-      lineWidth: 0.2,
+      lineWidth: 0.22,
+    },
+    columnStyles: {
+      0: { cellWidth: 23 },
+      1: { cellWidth: 28 },
+      2: { cellWidth: 25 },
+      3: { cellWidth: 32 },
     },
   });
 
   const caEndY =
     (doc as jsPDF & { lastAutoTable?: { finalY?: number } }).lastAutoTable
-      ?.finalY ?? subTableStartY + 30;
+      ?.finalY ?? subTableStartY + 38;
 
   // Lower Right: LATIHAN INDUSTRI
-  const liLeftX = MARGIN_X_MM + 82 + 12;
+  const liWidth = 86;
+  const liLeftX = MARGIN_X_MM + caWidth + 14;
   autoTable(doc, {
     startY: subTableStartY,
-    margin: { left: liLeftX, right: PAGE_WIDTH_MM - liLeftX - 66 },
-    tableWidth: 66,
+    margin: { left: liLeftX, right: PAGE_WIDTH_MM - liLeftX - liWidth },
+    tableWidth: liWidth,
     theme: 'grid',
     head: [
       [
@@ -667,7 +689,7 @@ function renderStudentPage(
       ],
       [
         {
-          content: 'JUMLAH MARKAH (100%) - MySpike',
+          content: 'JUMLAH MARKAH (100%)\n- MySpike',
           styles: { fillColor: COLOR_BLUE, fontStyle: 'bold', halign: 'center' },
         },
         {
@@ -678,11 +700,11 @@ function renderStudentPage(
     ],
     styles: {
       font: 'helvetica',
-      fontSize: 6,
+      fontSize: 7.4,
       textColor: COLOR_BLACK,
       lineColor: COLOR_BLACK,
-      lineWidth: 0.2,
-      cellPadding: 1.2,
+      lineWidth: 0.22,
+      cellPadding: 1.6,
       halign: 'center',
       valign: 'middle',
     },
@@ -690,27 +712,27 @@ function renderStudentPage(
       fillColor: COLOR_YELLOW,
       textColor: COLOR_BLACK,
       fontStyle: 'bold',
-      fontSize: 5.8,
+      fontSize: 7.2,
       lineColor: COLOR_BLACK,
-      lineWidth: 0.2,
+      lineWidth: 0.22,
     },
     columnStyles: {
-      0: { cellWidth: 40 },
-      1: { cellWidth: 26 },
+      0: { cellWidth: 52 },
+      1: { cellWidth: 34 },
     },
   });
 
   const liEndY =
     (doc as jsPDF & { lastAutoTable?: { finalY?: number } }).lastAutoTable
-      ?.finalY ?? subTableStartY + 32;
+      ?.finalY ?? subTableStartY + 40;
 
   // Official Sign-Off Boxes (PP / PPD / PPL)
-  const signY = Math.min(Math.max(caEndY, liEndY) + 6, 168);
-  const boxHeight = 28;
+  const signY = Math.max(caEndY, liEndY) + 8;
+  const boxHeight = 35;
   const colW = USABLE_WIDTH_MM / 3;
 
   doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.25);
+  doc.setLineWidth(0.28);
   doc.rect(MARGIN_X_MM, signY, USABLE_WIDTH_MM, boxHeight);
   doc.line(MARGIN_X_MM + colW, signY, MARGIN_X_MM + colW, signY + boxHeight);
   doc.line(
@@ -722,76 +744,104 @@ function renderStudentPage(
 
   // PP
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.5);
-  doc.text('Disediakan oleh PP:', MARGIN_X_MM + 2.5, signY + 4.5);
+  doc.setFontSize(8.2);
+  doc.text('Disediakan oleh PP:', MARGIN_X_MM + 3.5, signY + 5.5);
   doc.setFont('helvetica', 'normal');
-  doc.text('.................................................', MARGIN_X_MM + 2.5, signY + 18);
+  doc.text('..........................................................', MARGIN_X_MM + 3.5, signY + 22);
   doc.setFont('helvetica', 'bold');
-  doc.text('NAMA PP :', MARGIN_X_MM + 2.5, signY + 22);
+  doc.text('NAMA PP :', MARGIN_X_MM + 3.5, signY + 27);
   doc.setFont('helvetica', 'normal');
-  doc.text(config.namaPP || '', MARGIN_X_MM + 16, signY + 22);
+  doc.text(config.namaPP || '', MARGIN_X_MM + 21, signY + 27);
   doc.setFont('helvetica', 'bold');
-  doc.text('TARIKH :', MARGIN_X_MM + 2.5, signY + 25.5);
+  doc.text('TARIKH :', MARGIN_X_MM + 3.5, signY + 31.5);
   doc.setFont('helvetica', 'normal');
-  doc.text(config.tarikhPP || '', MARGIN_X_MM + 16, signY + 25.5);
+  doc.text(config.tarikhPP || '', MARGIN_X_MM + 21, signY + 31.5);
 
   // PPD
   const ppdX = MARGIN_X_MM + colW;
   doc.setFont('helvetica', 'bold');
-  doc.text('Disemak oleh PPD:', ppdX + 2.5, signY + 4.5);
+  doc.text('Disemak oleh PPD:', ppdX + 3.5, signY + 5.5);
   doc.setFont('helvetica', 'normal');
-  doc.text('.................................................', ppdX + 2.5, signY + 18);
+  doc.text('..........................................................', ppdX + 3.5, signY + 22);
   doc.setFont('helvetica', 'bold');
-  doc.text('NAMA PPD:', ppdX + 2.5, signY + 22);
+  doc.text('NAMA PPD:', ppdX + 3.5, signY + 27);
   doc.setFont('helvetica', 'normal');
-  doc.text(config.namaPPD || '', ppdX + 16.5, signY + 22);
+  doc.text(config.namaPPD || '', ppdX + 22, signY + 27);
   doc.setFont('helvetica', 'bold');
-  doc.text('TARIKH :', ppdX + 2.5, signY + 25.5);
+  doc.text('TARIKH :', ppdX + 3.5, signY + 31.5);
   doc.setFont('helvetica', 'normal');
-  doc.text(config.tarikhPPD || '', ppdX + 16.5, signY + 25.5);
+  doc.text(config.tarikhPPD || '', ppdX + 22, signY + 31.5);
 
   // PPL
   const pplX = MARGIN_X_MM + colW * 2;
   doc.setFont('helvetica', 'italic');
-  doc.setFontSize(5.4);
+  doc.setFontSize(6.8);
   doc.text(
     '*Dengan ini saya mengesahkan bahawa markah yang dikemukakan ini sepadan dengan bukti keterampilan dan markah dalam sistem MySPIKE',
-    pplX + 2.5,
-    signY + 4,
-    { maxWidth: colW - 5 },
+    pplX + 3.5,
+    signY + 5,
+    { maxWidth: colW - 7 },
   );
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.5);
-  doc.text('Disahkan oleh PPL', pplX + 2.5, signY + 10.5);
+  doc.setFontSize(8.2);
+  doc.text('Disahkan oleh PPL', pplX + 3.5, signY + 13);
   doc.setFont('helvetica', 'normal');
-  doc.text('.................................................', pplX + 2.5, signY + 18);
+  doc.text('..........................................................', pplX + 3.5, signY + 22);
   doc.setFont('helvetica', 'bold');
-  doc.text('NAMA PPL:', pplX + 2.5, signY + 22);
+  doc.text('NAMA PPL:', pplX + 3.5, signY + 27);
   doc.setFont('helvetica', 'normal');
-  doc.text(config.namaPPL || '', pplX + 16.5, signY + 22);
+  doc.text(config.namaPPL || '', pplX + 22, signY + 27);
   doc.setFont('helvetica', 'bold');
-  doc.text('TARIKH :', pplX + 2.5, signY + 25.5);
+  doc.text('TARIKH :', pplX + 3.5, signY + 31.5);
   doc.setFont('helvetica', 'normal');
-  doc.text(config.tarikhPPL || '', pplX + 16.5, signY + 25.5);
+  doc.text(config.tarikhPPL || '', pplX + 22, signY + 31.5);
 
   // Bottom NOTA & KEMASKINI footer
-  const footerY = signY + boxHeight + 4.5;
+  const footerY = signY + boxHeight + 5.5;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6);
+  doc.setFontSize(7.6);
   doc.text('NOTA:', MARGIN_X_MM, footerY);
   doc.setFont('helvetica', 'normal');
   doc.text(
     'Nilai markah pada ruangan yang berwarna biru sahaja perlu dimasukkan ke dalam MySPIKE.',
     MARGIN_X_MM,
-    footerY + 3,
+    footerY + 3.8,
   );
   doc.setFont('helvetica', 'bold');
   doc.text(
     `KEMASKINI: ${(config.tarikhKemaskini || '19 OKTOBER 2023').toUpperCase()}`,
     PAGE_WIDTH_MM - MARGIN_X_MM,
-    footerY + 3,
+    footerY + 3.8,
     { align: 'right' },
   );
+
+  return footerY + 5;
+}
+
+function renderStudentPage(
+  doc: jsPDF,
+  student: Student,
+  config: ProgramConfig,
+  isFirstPage: boolean,
+): void {
+  if (!isFirstPage) {
+    doc.addPage('a3', 'landscape');
+  }
+
+  // Pass 1: Measure exact rendered content height on a scratch document
+  const scratch = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a3',
+  });
+  const measuredBottomY = drawStudentSheetAtY(scratch, student, config, 0);
+  const centeredOriginY = Math.max(
+    MIN_MARGIN_Y_MM,
+    (PAGE_HEIGHT_MM - measuredBottomY) / 2,
+  );
+
+  // Pass 2: Render centered both horizontally and vertically onto the real PDF page
+  drawStudentSheetAtY(doc, student, config, centeredOriginY);
 }
 
 export function buildRPKPdfDocument(
@@ -801,7 +851,7 @@ export function buildRPKPdfDocument(
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
-    format: 'a4',
+    format: 'a3',
     compress: true,
   });
 

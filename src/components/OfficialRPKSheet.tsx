@@ -25,7 +25,39 @@ export function OfficialRPKSheet({
   const weights = resolveJPKWeights(config.weights);
   const weightTotals = getDerivedWeightTotals(weights);
   const sheetTugasanCols = getSheetTugasanColumnCount(config.cus);
-  const tugasanColWidthPct = `${(14.8 / sheetTugasanCols).toFixed(3)}%`;
+  const tugasanWeight = 46.0 / sheetTugasanCols;
+  const colWeights = [
+    6.5, // BIL
+    19.0, // KOD CU
+    29.0, // NAMA CU
+    13.5, // CU DOMINAN
+    15.0, // KEHADIRAN
+    ...Array.from({ length: sheetTugasanCols }, () => tugasanWeight),
+    11.5, // Jumlah (Tugasan)
+    11.0, // Purata (Tugasan)
+    13.5, // Peratusan (Tugasan)
+    6.5, // UT
+    6.5, // KZ
+    6.5, // LT
+    11.5, // Jumlah (Teori)
+    11.0, // Purata (Teori)
+    13.5, // Peratusan (Teori)
+    16.0, // MySpike Peng
+    15.5, // Peratusan Peng
+    12.5, // Ujian Amali
+    12.5, // Jumlah Markah
+    14.5, // MySpike Pres
+    14.0, // Peratusan Pres
+    13.5, // Peratusan PKK
+    13.5, // PA Peng 100%
+    13.5, // PA Peng %
+    13.5, // PA Pres 100%
+    13.5, // PA Pres %
+    13.5, // Peratusan PA
+    18.5, // PERATUS KESELURUHAN
+  ];
+  const totalWeight = colWeights.reduce((sum, w) => sum + w, 0);
+  const colPct = (weight: number) => `${((weight / totalWeight) * 100).toFixed(3)}%`;
 
   const wTugasan = formatCompactNumber(weights.tugasan);
   const wTeori = formatCompactNumber(weights.teori);
@@ -43,68 +75,30 @@ export function OfficialRPKSheet({
 
   return (
     <article
-      className={`rpk-sheet rpk-print-page bg-white text-black p-4 border border-slate-300 shadow-xs ${className}`}
+      className={`rpk-sheet rpk-print-page bg-white text-black p-5 border border-slate-300 shadow-xs ${className}`}
       aria-label={`Rekod Penilaian Kredit ${student.nama}`}
     >
       {/* Top Form Reference */}
       <div className="flex justify-end mb-1">
-        <span className="text-[10px] font-bold tracking-tight">JPK/RPK2023/T123</span>
+        <span className="text-[11px] font-bold tracking-tight">JPK/RPK2023/T123</span>
       </div>
 
       {/* Main Official Title */}
-      <div className="text-center mb-2">
-        <h2 className="text-[13px] font-bold tracking-tight uppercase leading-tight">
+      <div className="text-center mb-2.5">
+        <h2 className="text-[15px] font-bold tracking-tight uppercase leading-tight">
           REKOD PENILAIAN KREDIT (RPK)
         </h2>
-        <p className="text-[10.5px] font-bold uppercase leading-tight mt-0.5">
+        <p className="text-[11.5px] font-bold uppercase leading-tight mt-0.5">
           PENILAIAN KERJA KURSUS &amp; PENILAIAN AKHIR - T1/T2/T3
         </p>
       </div>
 
-      {/* Primary Official RPK Table (35 Columns matching JPK/RPK2023/T123 exactly) */}
-      <table className="rpk-table text-[7px] tabular-nums">
+      {/* Primary Official RPK Table (Proportional widths matching PDF export cleanly) */}
+      <table className="rpk-table text-[8px] tabular-nums">
         <colgroup>
-          <col style={{ width: '1.6%' }} />{/* BIL */}
-          <col style={{ width: '6.8%' }} />{/* KOD CU */}
-          <col style={{ width: '7.0%' }} />{/* NAMA CU */}
-          <col style={{ width: '3.2%' }} />{/* CU DOMINAN */}
-          <col style={{ width: '3.6%' }} />{/* KEHADIRAN */}
-          {/* T1..TN (dynamically expands beyond T8 when configured) */}
-          {Array.from({ length: sheetTugasanCols }, (_, i) => (
-            <col key={i} style={{ width: tugasanColWidthPct }} />
+          {colWeights.map((weight, idx) => (
+            <col key={idx} style={{ width: colPct(weight) }} />
           ))}
-          {/* Jumlah, Purata, Peratusan (Tugasan) */}
-          <col style={{ width: '2.5%' }} />
-          <col style={{ width: '2.5%' }} />
-          <col style={{ width: '3.1%' }} />
-          {/* UT, KZ, LT */}
-          <col style={{ width: '1.85%' }} />
-          <col style={{ width: '1.85%' }} />
-          <col style={{ width: '1.85%' }} />
-          {/* Jumlah, Purata, Peratusan (Teori) */}
-          <col style={{ width: '2.5%' }} />
-          <col style={{ width: '2.5%' }} />
-          <col style={{ width: '3.1%' }} />
-          {/* MySpike Pengetahuan (100%) & Peratusan Pengetahuan */}
-          <col style={{ width: '3.9%' }} />
-          <col style={{ width: '3.6%' }} />
-          {/* Prestasi: Ujian Amali, Jumlah Markah, MySpike (100%), Peratusan Prestasi */}
-          <col style={{ width: '3.0%' }} />
-          <col style={{ width: '3.0%' }} />
-          <col style={{ width: '3.7%' }} />
-          <col style={{ width: '3.3%' }} />
-          {/* Peratusan PKK */}
-          <col style={{ width: '3.3%' }} />
-          {/* PA Pengetahuan: MySpike (100%), Peratusan */}
-          <col style={{ width: '3.4%' }} />
-          <col style={{ width: '3.0%' }} />
-          {/* PA Prestasi: MySpike (100%), Peratusan */}
-          <col style={{ width: '3.4%' }} />
-          <col style={{ width: '3.0%' }} />
-          {/* Peratusan PA */}
-          <col style={{ width: '3.1%' }} />
-          {/* Peratus Keseluruhan */}
-          <col style={{ width: '4.4%' }} />
         </colgroup>
         <thead>
           {/* Row 1: NAMA PB & NAMA PELATIH */}
@@ -133,100 +127,100 @@ export function OfficialRPKSheet({
             <th colSpan={5} className="text-center font-bold text-[7.5px] rpk-bg-gray">
               PENILAIAN AKHIR - PA ({wPA}%)
             </th>
-            <th rowSpan={4} className="text-center font-bold text-[6px] bg-white break-words leading-tight">
+            <th rowSpan={4} className="text-center font-bold text-[6.5px] bg-white leading-tight">
               PERATUS KESELURUHAN
             </th>
           </tr>
           {/* Row 4: PENGETAHUAN | PRESTASI | Peratusan PKK | PA PENGETAHUAN | PA PRESTASI | Peratusan PA */}
           <tr>
-            <th colSpan={sheetTugasanCols + 11} className="text-center font-bold text-[7.5px] rpk-bg-yellow">
+            <th colSpan={sheetTugasanCols + 11} className="text-center font-bold text-[8px] rpk-bg-yellow">
               PENGETAHUAN {wPengetahuan}%
             </th>
-            <th colSpan={4} className="text-center font-bold text-[7.5px] rpk-bg-yellow">
+            <th colSpan={4} className="text-center font-bold text-[8px] rpk-bg-yellow">
               PRESTASI {wAmali}%
             </th>
-            <th rowSpan={3} className="text-center font-bold text-[6px] bg-white break-words">
+            <th rowSpan={3} className="text-center font-bold text-[6.5px] bg-white">
               Peratusan PKK ({wPKK}%)
             </th>
-            <th colSpan={2} className="text-center font-bold text-[6.5px] rpk-bg-yellow">
+            <th colSpan={2} className="text-center font-bold text-[7px] rpk-bg-yellow">
               PENGETAHUAN {wPAPeng}%
             </th>
-            <th colSpan={2} className="text-center font-bold text-[6.5px] rpk-bg-yellow">
+            <th colSpan={2} className="text-center font-bold text-[7px] rpk-bg-yellow">
               PRESTASI {wPAPres}%
             </th>
-            <th rowSpan={3} className="text-center font-bold text-[6px] bg-white break-words">
+            <th rowSpan={3} className="text-center font-bold text-[6.5px] bg-white">
               Peratusan PA ({wPA}%)
             </th>
           </tr>
           {/* Row 5: Program NOSS | Kertas Tugasan | Ujian Teori | MySpike | Peratusan | Ujian Amali | ... */}
           <tr>
-            <th colSpan={5} className="text-left font-bold text-[7px] bg-white leading-snug">
+            <th colSpan={5} className="text-left font-bold text-[7.5px] bg-white leading-snug break-words">
               NAMA / KOD PROGRAM NOSS:{' '}
               <span className="font-bold uppercase">{config.namaProgramNOSS}</span>
             </th>
-            <th colSpan={sheetTugasanCols + 3} className="text-center font-bold text-[7px] rpk-bg-peach">
+            <th colSpan={sheetTugasanCols + 3} className="text-center font-bold text-[7.5px] rpk-bg-peach">
               KERTAS TUGASAN ({wTugasan}%)
             </th>
-            <th colSpan={6} className="text-center font-bold text-[7px] rpk-bg-peach">
+            <th colSpan={6} className="text-center font-bold text-[7.5px] rpk-bg-peach">
               Ujian Teori / Kuiz / Laporan Tugasan ({wTeori}%)
             </th>
-            <th rowSpan={2} className="text-center font-bold text-[5.8px] rpk-bg-blue break-words">
+            <th rowSpan={2} className="text-center font-bold text-[6.2px] rpk-bg-blue">
               Jumlah Peratusan Pengetahuan (100%) - MySpike
             </th>
-            <th rowSpan={2} className="text-center font-bold text-[5.8px] bg-white break-words">
+            <th rowSpan={2} className="text-center font-bold text-[6.2px] bg-white">
               Peratusan Pengetahuan ({wPengetahuan}%)
             </th>
-            <th className="text-center font-bold text-[5.8px] rpk-bg-peach break-words">
+            <th className="text-center font-bold text-[6.5px] rpk-bg-peach">
               Ujian Amali ({wAmali}%)
             </th>
-            <th rowSpan={2} className="text-center font-bold text-[5.8px] bg-white break-words">
+            <th rowSpan={2} className="text-center font-bold text-[6.2px] bg-white">
               JUMLAH MARKAH
             </th>
-            <th rowSpan={2} className="text-center font-bold text-[5.8px] rpk-bg-blue break-words">
+            <th rowSpan={2} className="text-center font-bold text-[6.2px] rpk-bg-blue">
               Jumlah Peratusan Prestasi (100%) - MySpike
             </th>
-            <th rowSpan={2} className="text-center font-bold text-[5.8px] bg-white break-words">
+            <th rowSpan={2} className="text-center font-bold text-[6.2px] bg-white">
               Peratusan Prestasi ({wAmali}%)
             </th>
-            <th rowSpan={2} className="text-center font-bold text-[5.8px] rpk-bg-blue break-words">
+            <th rowSpan={2} className="text-center font-bold text-[6.2px] rpk-bg-blue">
               JUMLAH MARKAH (100%) - MySpike
             </th>
-            <th rowSpan={2} className="text-center font-bold text-[5.8px] bg-white break-words">
+            <th rowSpan={2} className="text-center font-bold text-[6.2px] bg-white">
               Peratusan {wPAPeng}%
             </th>
-            <th rowSpan={2} className="text-center font-bold text-[5.8px] rpk-bg-blue break-words">
+            <th rowSpan={2} className="text-center font-bold text-[6.2px] rpk-bg-blue">
               JUMLAH MARKAH (100%) - MySpike
             </th>
-            <th rowSpan={2} className="text-center font-bold text-[5.8px] bg-white break-words">
+            <th rowSpan={2} className="text-center font-bold text-[6.2px] bg-white">
               Peratusan {wPAPres}%
             </th>
           </tr>
           {/* Row 6: Column Labels */}
-          <tr className="text-[6px]">
-            <th className="text-center font-bold">BIL</th>
-            <th className="text-center font-bold">KOD CU</th>
+          <tr className="text-[6.8px]">
+            <th className="text-center font-bold whitespace-nowrap">BIL</th>
+            <th className="text-center font-bold whitespace-nowrap">KOD CU</th>
             <th className="text-center font-bold">NAMA CU</th>
-            <th className="text-center font-bold break-words">CU DOMINAN</th>
-            <th className="text-center font-bold break-words">KEHADIRAN</th>
+            <th className="text-center font-bold">CU DOMINAN</th>
+            <th className="text-center font-bold whitespace-nowrap">KEHADIRAN</th>
             {Array.from({ length: sheetTugasanCols }, (_, i) => (
               <th
                 key={i}
                 className={`text-center font-bold whitespace-nowrap ${
-                  sheetTugasanCols > 8 ? 'text-[5.2px] px-0' : ''
+                  sheetTugasanCols > 8 ? 'text-[5.8px] px-0' : ''
                 }`}
               >
                 T{i + 1}
               </th>
             ))}
-            <th className="text-center font-bold rpk-bg-yellow">Jumlah</th>
-            <th className="text-center font-bold rpk-bg-yellow">Purata</th>
-            <th className="text-center font-bold rpk-bg-peach-soft">Peratusan</th>
-            <th className="text-center font-bold">UT</th>
-            <th className="text-center font-bold">KZ</th>
-            <th className="text-center font-bold">LT</th>
-            <th className="text-center font-bold rpk-bg-yellow">Jumlah</th>
-            <th className="text-center font-bold rpk-bg-yellow">Purata</th>
-            <th className="text-center font-bold rpk-bg-peach-soft">Peratusan</th>
+            <th className="text-center font-bold rpk-bg-yellow whitespace-nowrap">Jumlah</th>
+            <th className="text-center font-bold rpk-bg-yellow whitespace-nowrap">Purata</th>
+            <th className="text-center font-bold rpk-bg-peach-soft whitespace-nowrap">Peratusan</th>
+            <th className="text-center font-bold whitespace-nowrap">UT</th>
+            <th className="text-center font-bold whitespace-nowrap">KZ</th>
+            <th className="text-center font-bold whitespace-nowrap">LT</th>
+            <th className="text-center font-bold rpk-bg-yellow whitespace-nowrap">Jumlah</th>
+            <th className="text-center font-bold rpk-bg-yellow whitespace-nowrap">Purata</th>
+            <th className="text-center font-bold rpk-bg-peach-soft whitespace-nowrap">Peratusan</th>
             <th className="text-center font-bold">PKK Prestasi</th>
           </tr>
         </thead>
@@ -248,8 +242,8 @@ export function OfficialRPKSheet({
             return (
               <tr key={row.cuId}>
                 <td className="text-center">{row.bil}</td>
-                <td className="text-center font-medium">{row.kodCU}</td>
-                <td className="text-left leading-tight">{row.namaCU}</td>
+                <td className="text-center font-medium break-words">{row.kodCU}</td>
+                <td className="text-left leading-tight break-words">{row.namaCU}</td>
                 <td className={`text-center ${row.cuDominan ? 'font-bold' : ''}`}>
                   {row.cuDominan ? 'YA' : 'TIDAK'}
                 </td>
@@ -337,10 +331,10 @@ export function OfficialRPKSheet({
       </table>
 
       {/* Lower Secondary Tables: CORE ABILITIES (CA) & LATIHAN INDUSTRI */}
-      <div className="mt-3 flex flex-wrap gap-6 items-start">
+      <div className="mt-4 flex flex-wrap gap-6 items-start">
         {/* Core Abilities Table */}
-        <div className="w-[270px]">
-          <table className="rpk-table text-[8px] tabular-nums">
+        <div className="w-[320px]">
+          <table className="rpk-table text-[8.5px] tabular-nums">
             <thead>
               <tr>
                 <th colSpan={4} className="text-center font-bold rpk-bg-yellow">
@@ -348,10 +342,10 @@ export function OfficialRPKSheet({
                 </th>
               </tr>
               <tr>
-                <th className="text-center font-bold w-[24%]">TAHAP</th>
-                <th className="text-center font-bold w-[25%]">PENGETAHUAN {wCAPeng}%</th>
-                <th className="text-center font-bold w-[24%]">PRESTASI {wCAPres}%</th>
-                <th className="text-center font-bold w-[27%] rpk-bg-blue">
+                <th className="text-center font-bold w-[22%]">TAHAP</th>
+                <th className="text-center font-bold w-[26%]">PENGETAHUAN {wCAPeng}%</th>
+                <th className="text-center font-bold w-[23%]">PRESTASI {wCAPres}%</th>
+                <th className="text-center font-bold w-[29%] rpk-bg-blue">
                   JUMLAH MARKAH (100%) - MySpike
                 </th>
               </tr>
@@ -410,8 +404,8 @@ export function OfficialRPKSheet({
         </div>
 
         {/* Latihan Industri Table */}
-        <div className="w-[215px]">
-          <table className="rpk-table text-[8px] tabular-nums">
+        <div className="w-[255px]">
+          <table className="rpk-table text-[8.5px] tabular-nums">
             <thead>
               <tr>
                 <th colSpan={2} className="text-center font-bold rpk-bg-yellow">

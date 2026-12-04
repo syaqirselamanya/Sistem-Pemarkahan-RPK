@@ -43,11 +43,11 @@
 .rpk-table th,
 .rpk-table td {
   border: 1px solid #000000;
-  padding: 2px 2px;
-  line-height: 1.15;
+  padding: 2.5px 3px;
+  line-height: 1.2;
   vertical-align: middle;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .rpk-bg-yellow {
@@ -70,11 +70,11 @@
   background-color: #f2f2f2 !important;
 }
 
-/* Print Layout: Exact A4 Landscape, One Trainee Per Page */
+/* Print Layout: Centered A3 Landscape, One Trainee Per Page */
 @media print {
   @page {
-    size: A4 landscape;
-    margin: 6mm 7mm;
+    size: A3 landscape;
+    margin: 10mm;
   }
 
   html,
@@ -98,8 +98,12 @@
   }
 
   .rpk-print-page {
-    width: 283mm !important;
+    width: 400mm !important;
     max-width: 100% !important;
+    min-height: 277mm !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
     margin: 0 auto !important;
     padding: 0 !important;
     box-shadow: none !important;
