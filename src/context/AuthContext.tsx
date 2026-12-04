@@ -28,6 +28,21 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function areProfilesEqual(
+  a: UserProfile | null,
+  b: UserProfile | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.full_name === b.full_name &&
+    a.email === b.email &&
+    a.role === b.role &&
+    a.is_active === b.is_active
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [session, setSession] = useState<Session | null>(null);
@@ -100,7 +115,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setAuthError(null);
       setSession(activeSession);
-      setProfile(result.profile);
+      setProfile((prev) =>
+        areProfilesEqual(prev, result.profile) ? prev : result.profile,
+      );
     },
     [fetchAndValidateProfile],
   );
@@ -131,12 +148,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
+      if (event === 'INITIAL_SESSION') {
+        return;
+      }
       if (event === 'PASSWORD_RECOVERY') {
         setPasswordRecoveryMode(true);
       }
       if (event === 'SIGNED_OUT') {
         setSession(null);
         setProfile(null);
+        return;
+      }
+      if (event === 'TOKEN_REFRESHED') {
+        if (nextSession) {
+          setSession(nextSession);
+        }
         return;
       }
       // Avoid racing with explicit signIn() validation

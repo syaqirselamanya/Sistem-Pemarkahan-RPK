@@ -105,13 +105,54 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
   const [printScope, setPrintScope] = useState<'single' | 'all'>('single');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Debounce timers per batch config and student so rapid typing syncs cleanly
+  // Keep latest user & batches in refs so synchronous mutations and saves never read stale closures
+  const currentUserRef = useRef<UserProfile>(currentUser);
+  currentUserRef.current = currentUser;
+  const batchesRef = useRef<EnrichedBatchRecord[]>(batches);
+  batchesRef.current = batches;
+
+  // Debounce timers & pending payloads so rapid typing syncs cleanly and flushes on tab leave
   const configTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
+  const pendingConfigSavesRef = useRef<Map<string, ProgramConfig>>(new Map());
   const studentTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
+  const pendingStudentSavesRef = useRef<
+    Map<string, { batchId: string; student: Student }>
+  >(new Map());
+
+  const flushPendingSaves = useCallback(async () => {
+    const configEntries = Array.from(pendingConfigSavesRef.current.entries());
+    pendingConfigSavesRef.current.clear();
+    configTimersRef.current.forEach((t) => clearTimeout(t));
+    configTimersRef.current.clear();
+
+    const studentEntries = Array.from(pendingStudentSavesRef.current.entries());
+    pendingStudentSavesRef.current.clear();
+    studentTimersRef.current.forEach((t) => clearTimeout(t));
+    studentTimersRef.current.clear();
+
+    if (configEntries.length === 0 && studentEntries.length === 0) return;
+
+    await Promise.all([
+      ...configEntries.map(([batchId, nextConfig]) =>
+        updateCloudBatchConfig(batchId, nextConfig).catch((err) => {
+          setSyncError(
+            `Gagal menyimpan konfigurasi batch: ${err instanceof Error ? err.message : 'Ralat rangkaian'}`,
+          );
+        }),
+      ),
+      ...studentEntries.map(([, { batchId, student }]) =>
+        upsertCloudStudent(batchId, student).catch((err) => {
+          setSyncError(
+            `Gagal menyimpan rekod pelatih ${student.nama}: ${err instanceof Error ? err.message : 'Ralat rangkaian'}`,
+          );
+        }),
+      ),
+    ]);
+  }, []);
 
   const hasLegacyLocalData = useMemo(
     () => readLegacyLocalWorkspace().inspection.found,
@@ -121,12 +162,15 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
   const loadWorkspace = useCallback(async () => {
     setSyncError(null);
     try {
-      const snapshot = await fetchCloudWorkspace(currentUser);
+      await flushPendingSaves();
+      const user = currentUserRef.current;
+      const snapshot = await fetchCloudWorkspace(user);
       const visible = filterBatchesForUser(
-        currentUser,
+        user,
         snapshot.batches,
         snapshot.assignments,
       );
+      batchesRef.current = visible;
       setBatches(visible);
       setAssignments(snapshot.assignments);
       setProfiles(snapshot.profiles);
@@ -144,22 +188,31 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
     } finally {
       setLoadingCloud(false);
     }
-  }, [currentUser]);
+  }, [currentUser.id, currentUser.role, flushPendingSaves]);
 
   useEffect(() => {
     setLoadingCloud(true);
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  // Clear pending debounce timers on unmount
+  // Flush pending edits immediately when user switches browser tabs, hides page, or unmounts
   useEffect(() => {
-    const configTimers = configTimersRef.current;
-    const studentTimers = studentTimersRef.current;
-    return () => {
-      configTimers.forEach((t) => clearTimeout(t));
-      studentTimers.forEach((t) => clearTimeout(t));
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushPendingSaves();
+      }
     };
-  }, []);
+    const handlePageHide = () => {
+      void flushPendingSaves();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      void flushPendingSaves();
+    };
+  }, [flushPendingSaves]);
 
   // Enforce role-based tab guard whenever user role changes
   const safeTab = resolveAllowedTab(currentUser.role, activeTab);
@@ -227,11 +280,15 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
 
   const scheduleConfigPersist = useCallback(
     (batchId: string, nextConfig: ProgramConfig) => {
+      pendingConfigSavesRef.current.set(batchId, nextConfig);
       const existing = configTimersRef.current.get(batchId);
       if (existing) clearTimeout(existing);
       const timer = setTimeout(() => {
         configTimersRef.current.delete(batchId);
-        void updateCloudBatchConfig(batchId, nextConfig).catch((err) => {
+        const latestConfig = pendingConfigSavesRef.current.get(batchId);
+        pendingConfigSavesRef.current.delete(batchId);
+        if (!latestConfig) return;
+        void updateCloudBatchConfig(batchId, latestConfig).catch((err) => {
           setSyncError(
             `Gagal menyimpan konfigurasi batch: ${err instanceof Error ? err.message : 'Ralat rangkaian'}`,
           );
@@ -245,13 +302,17 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
   const scheduleStudentPersist = useCallback(
     (batchId: string, student: Student) => {
       const key = `${batchId}::${student.id}`;
+      pendingStudentSavesRef.current.set(key, { batchId, student });
       const existing = studentTimersRef.current.get(key);
       if (existing) clearTimeout(existing);
       const timer = setTimeout(() => {
         studentTimersRef.current.delete(key);
-        void upsertCloudStudent(batchId, student).catch((err) => {
+        const entry = pendingStudentSavesRef.current.get(key);
+        pendingStudentSavesRef.current.delete(key);
+        if (!entry) return;
+        void upsertCloudStudent(entry.batchId, entry.student).catch((err) => {
           setSyncError(
-            `Gagal menyimpan rekod pelatih ${student.nama}: ${err instanceof Error ? err.message : 'Ralat rangkaian'}`,
+            `Gagal menyimpan rekod pelatih ${entry.student.nama}: ${err instanceof Error ? err.message : 'Ralat rangkaian'}`,
           );
         });
       }, 350);
@@ -262,13 +323,71 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
 
   const mutateActiveBatch = useCallback(
     (updater: (prev: EnrichedBatchRecord) => EnrichedBatchRecord) => {
-      if (!activeBatch) return;
-      const targetId = activeBatch.id;
-      setBatches((prev) =>
-        prev.map((b) => (b.id === targetId ? updater(b) : b)),
+      const currentBatches = batchesRef.current;
+      const targetBatch =
+        currentBatches.find((b) => b.id === activeBatchId) ??
+        currentBatches[0] ??
+        null;
+      if (!targetBatch) return;
+      const nextBatches = currentBatches.map((b) =>
+        b.id === targetBatch.id ? updater(b) : b,
       );
+      batchesRef.current = nextBatches;
+      setBatches(nextBatches);
     },
-    [activeBatch],
+    [activeBatchId],
+  );
+
+  const updateStudentInActiveBatch = useCallback(
+    (
+      studentId: string,
+      updater: (student: Student) => Student,
+      immediate = false,
+    ) => {
+      const currentBatches = batchesRef.current;
+      const targetBatch =
+        currentBatches.find((b) => b.id === activeBatchId) ??
+        currentBatches[0] ??
+        null;
+      if (!targetBatch) return;
+
+      const existing = targetBatch.students.find((s) => s.id === studentId);
+      if (!existing) return;
+
+      const nextStudent = updater(existing);
+      const nextBatches = currentBatches.map((b) =>
+        b.id === targetBatch.id
+          ? {
+              ...b,
+              updatedAt: new Date().toISOString(),
+              students: b.students.map((s) =>
+                s.id === studentId ? nextStudent : s,
+              ),
+            }
+          : b,
+      );
+
+      batchesRef.current = nextBatches;
+      setBatches(nextBatches);
+
+      if (immediate) {
+        const key = `${targetBatch.id}::${nextStudent.id}`;
+        const existingTimer = studentTimersRef.current.get(key);
+        if (existingTimer) {
+          clearTimeout(existingTimer);
+          studentTimersRef.current.delete(key);
+        }
+        pendingStudentSavesRef.current.delete(key);
+        void upsertCloudStudent(targetBatch.id, nextStudent).catch((err) => {
+          setSyncError(
+            `Gagal menyimpan rekod pelatih ${nextStudent.nama}: ${err instanceof Error ? err.message : 'Ralat rangkaian'}`,
+          );
+        });
+      } else {
+        scheduleStudentPersist(targetBatch.id, nextStudent);
+      }
+    },
+    [activeBatchId, scheduleStudentPersist],
   );
 
   const handleSelectBatch = (batchId: string) => {
@@ -372,60 +491,30 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
     cuId: string,
     nextMarks: CUMarks,
   ) => {
-    if (!activeBatch) return;
-    let updatedStudent: Student | null = null;
-    mutateActiveBatch((b) => ({
-      ...b,
-      students: b.students.map((student) => {
-        if (student.id !== studentId) return student;
-        updatedStudent = {
-          ...student,
-          cuMarks: { ...student.cuMarks, [cuId]: nextMarks },
-        };
-        return updatedStudent;
-      }),
+    updateStudentInActiveBatch(studentId, (student) => ({
+      ...student,
+      cuMarks: { ...student.cuMarks, [cuId]: nextMarks },
     }));
-    if (updatedStudent) {
-      scheduleStudentPersist(activeBatch.id, updatedStudent);
-    }
   };
 
   const handleUpdateStudentCA = (
     studentId: string,
     nextCA: CoreAbilitiesMarks,
   ) => {
-    if (!activeBatch) return;
-    let updatedStudent: Student | null = null;
-    mutateActiveBatch((b) => ({
-      ...b,
-      students: b.students.map((student) => {
-        if (student.id !== studentId) return student;
-        updatedStudent = { ...student, coreAbilities: nextCA };
-        return updatedStudent;
-      }),
+    updateStudentInActiveBatch(studentId, (student) => ({
+      ...student,
+      coreAbilities: nextCA,
     }));
-    if (updatedStudent) {
-      scheduleStudentPersist(activeBatch.id, updatedStudent);
-    }
   };
 
   const handleUpdateStudentLI = (
     studentId: string,
     nextLI: LatihanIndustriMarks,
   ) => {
-    if (!activeBatch) return;
-    let updatedStudent: Student | null = null;
-    mutateActiveBatch((b) => ({
-      ...b,
-      students: b.students.map((student) => {
-        if (student.id !== studentId) return student;
-        updatedStudent = { ...student, latihanIndustri: nextLI };
-        return updatedStudent;
-      }),
+    updateStudentInActiveBatch(studentId, (student) => ({
+      ...student,
+      latihanIndustri: nextLI,
     }));
-    if (updatedStudent) {
-      scheduleStudentPersist(activeBatch.id, updatedStudent);
-    }
   };
 
   const handleAddTugasan = (cuId: string) => {
@@ -526,23 +615,11 @@ function AuthenticatedAppShell({ currentUser }: { currentUser: UserProfile }) {
   };
 
   const handleEditStudent = (studentId: string, nama: string, noKP: string) => {
-    if (!activeBatch) return;
-    let updated: Student | null = null;
-    mutateActiveBatch((b) => ({
-      ...b,
-      students: b.students.map((s) => {
-        if (s.id !== studentId) return s;
-        updated = { ...s, nama, noKP };
-        return updated;
-      }),
-    }));
-    if (updated) {
-      void upsertCloudStudent(activeBatch.id, updated).catch((err) => {
-        setSyncError(
-          `Gagal mengemas kini maklumat pelatih: ${err instanceof Error ? err.message : 'Ralat'}`,
-        );
-      });
-    }
+    updateStudentInActiveBatch(
+      studentId,
+      (student) => ({ ...student, nama, noKP }),
+      true,
+    );
   };
 
   const handleDeleteStudent = (studentId: string) => {
